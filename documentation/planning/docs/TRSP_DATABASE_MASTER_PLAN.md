@@ -1,0 +1,498 @@
+# TRSP Database Master Plan
+
+Purpose: Create one working master list of database tables so TRSP can reuse the legacy schema, adjust important existing tables, and add new tables in a cleaner way before module-by-module development starts.
+
+This document is for database planning, not final SQL. The current panel already has many working tables. Those should remain reusable. New TRSP tables should be added with better relation, index, and foreign key discipline so the schema does not become more messy over time.
+
+Snapshot date: 2026-08-26
+
+## Working Rule
+
+- Existing working tables stay in use unless a real project need forces a structural change.
+- Existing tables may be updated for TRSP fields, better relations, or reporting needs.
+- New tables should follow cleaner patterns even if some legacy tables do not.
+- If a module's logic is still moving, create the minimum safe table foundation first and expand later.
+- Manual database creation is acceptable for now, but every table decision should still be tracked here.
+
+## Design Rules For New Tables
+
+When adding new TRSP tables, prefer these rules unless the existing module structure clearly requires something else:
+
+- Use plural snake_case table names such as `child_categories`, `academic_classes`, `career_applications`.
+- Use `id` as `unsignedBigInteger`/Laravel `bigIncrements` style primary key.
+- Use `{related_model}_id` naming consistently for foreign key columns.
+- Add indexes on lookup-heavy fields such as slugs, status, sort order, source identifiers, and relation columns.
+- Add real foreign keys for new tables when the parent table is stable enough.
+- Avoid storing multiple IDs in one text column.
+- Prefer lookup tables or simple strings over hard enums when the business list may grow.
+- Use `timestamps()` by default for new operational/content tables.
+- Use `softDeletes()` only when recovery/history is genuinely useful.
+
+## Status Guide
+
+- `Reuse`: Table already exists and can stay as the base
+- `Update`: Table already exists but will likely need TRSP field/relation/index work
+- `Add Now`: New table should be part of the first database foundation pass
+- `Optional`: Keep the table in the master plan now and create it when the real module flow proves it is useful
+- `Provisional`: New table is expected, but exact structure may change during module work
+
+## Existing Table Foundation
+
+These tables already give TRSP a usable baseline and should be treated as the current foundation.
+
+| Domain | Existing Tables | Status | Notes |
+| --- | --- | --- | --- |
+| User and access | `users`, `role`, `permissions` | Reuse / Update | Access control exists; cleanup and normalization may come later |
+| Product core | `products`, `categories`, `subcategories`, `subjects`, `authors`, `publishers`, `variants`, `stocks` | Reuse / Update | Strong legacy base for publication catalog |
+| Product relations | `author_product`, `category_product`, `product_subcategory`, `product_subject`, `product_variant` | Reuse / Update | Logical relations exist, DB-level constraints are weak |
+| Order core | `orders`, `orders_items`, `order_statuses`, `order_shippings`, `order_transactions`, `order_logs` | Reuse / Update | Existing order flow should remain the main base |
+| Delivery and payment | `couriers`, `payment_methods` | Reuse / Update | Keep and adapt for TRSP shipping/payment logic |
+| Purchase and return | `purchases`, `purchase_items`, `purchase_transactions`, `return_products`, `return_items`, `return_transactions` | Reuse / Update | Useful for operations if stock/procurement remain active |
+| Settings and content | `options`, `menus`, `sub_menus`, `child_menus`, `child_sub_menus`, `pages` | Reuse / Update | Existing settings/content base can be extended |
+| Blog and reviews | `blogs`, `blog_categories`, `blog_comments`, `tags`, `reviews`, `review_sections` | Reuse / Update | Existing content/review base available |
+| Homepage sections | `home_categories`, `home_banner1s`, `home_banner2s`, `home_cart1s`, `sliders`, `sub_sliders` | Reuse / Update | Can support future TRSP homepage planning |
+| Geography | `countries`, `divisions`, `cities`, `upazilas`, `unions` | Reuse / Update | Useful for shipping/address logic if kept consistent |
+
+## Existing Tables Likely To Need TRSP Updates
+
+These are the most likely legacy tables to receive direct changes while TRSP grows.
+
+| Existing Table | Why It Likely Needs Updates | Likely Direction |
+| --- | --- | --- |
+| `products` | Publication metadata, edition logic, landing/cover-answer support, better relation fields | Add fields and tighten related tables |
+| `categories` | Current taxonomy is not enough for child category/class planning | Keep base, extend around it |
+| `subcategories` | Will need alignment with child category structure | Keep base, extend around it |
+| `subjects` | Subject is important and should stay first-class | Keep and connect more clearly |
+| `orders` | Source handling, landing orders, spam flow, courier/reporting logic | Add fields or supporting tables |
+| `orders_items` | Naming/relations may need cleanup later | Keep for now, tighten around it |
+| `users` | Current role/location fields are legacy-friendly but not cleanly normalized | Keep for now, avoid breaking active use |
+| `reviews` | Review moderation and richer linkage may be needed | Add support fields or supporting tables |
+| `pages` | Current structure is too thin for richer publication/answer content | Extend or add supporting tables |
+| `options` | Existing settings base may need better grouping for TRSP | Reuse, avoid unnecessary rebuild |
+
+## New Tables To Add In The First Foundation Pass
+
+These tables are the best candidates to define early so later module work can move faster.
+
+| Module Area | Table | Status | Main Purpose | Main Relation Notes |
+| --- | --- | --- | --- | --- |
+| Product taxonomy | `child_categories` | Add Now | Third taxonomy layer under subcategory | Link to `categories` and `subcategories` |
+| Product taxonomy | `academic_classes` | Add Now | Store academic class values like `8`, `SSC`, `HSC` | Independent master table |
+| Product taxonomy | `class_subject` | Add Now | Map subjects to one or more academic classes | Pivot between `subjects` and `academic_classes` |
+| Product taxonomy | `product_child_category` | Add Now | Connect products to child categories if products remain multi-relational | Pivot to `products` and `child_categories` |
+| Product taxonomy | `product_class` | Add Now | Connect products to academic classes for class-wise catalog and subject filtering | Pivot to `products` and `academic_classes` |
+| Edition system | `editions` | Add Now | Standardize edition labels for product forms, filtering, and reporting | Referenced by `products.edition_id` |
+| Edition system | `product_edition_groups` | Add Now | Keep manually linked edition families together from backend | Can optionally store the selected main product |
+| Edition system | `product_edition_group_products` | Add Now | Store each related product inside an edition group with order | Links products to group with `sort_order` |
+| Landing pages | `product_landing_pages` | Optional | Store landing page content/settings per product | Keep in plan; create only if product detail/order page needs landing-only content beyond existing product fields |
+| Landing pages | `product_landing_orders` | Provisional | Separate flow if landing orders should not fully match standard checkout | Relates to `products`, maybe `orders` |
+| Order source | `order_sources` | Active | Standardize TRSP Website, POS, App, Knowledge Drive, and Kids sources | Referenced by `orders.order_source_id`; legacy `orders.source` remains during transition |
+| Order spam | `spam_orders` | In Progress | Separate review queue for suspicious order submissions | References source and converted normal order where safe; legacy user/payment relations remain indexed |
+| Order spam | `spam_order_items` | In Progress | Product, edition, taxonomy, quantity, and price snapshots | Belongs to `spam_orders` with cascade delete |
+| Order spam | `spam_order_shippings` | In Progress | Customer and delivery snapshot plus normalized phone | One-to-one with `spam_orders` with cascade delete |
+| Order spam | `spam_order_logs` | In Progress | Automated detection and admin review/conversion history | Belongs to `spam_orders` with cascade delete |
+| Representative | `representatives` | Provisional | Representative profile and account linkage | Link to `users` if reused as auth user |
+| Representative | `representative_areas` | Provisional | Area/zone assignment for representatives | Link to `representatives` and geography tables |
+| Specimen | `specimen_requests` | Provisional | Request/approval/delivery tracking | Link to products, representative, user |
+| Quiz | `quiz_categories` | Add Now | Category list for daily quiz | Independent quiz taxonomy |
+| Quiz | `quizzes` | Provisional | Quiz question/content records | Belongs to `quiz_categories` |
+| Quiz | `quiz_attempts` | Provisional | Participation/result tracking | Link to `quizzes` and `users` |
+| Information collection | `information_forms` | Add Now | Define dynamic form containers | Created by admin |
+| Information collection | `information_form_fields` | Add Now | Define each dynamic field | Belongs to `information_forms` |
+| Information collection | `information_form_entries` | Provisional | Store submitted form records | Belongs to `information_forms` |
+| Information collection | `information_form_values` | Provisional | Field-wise submitted values | Belongs to entries and fields |
+| Portfolio | `portfolio_items` | Provisional | Main portfolio records | Content/media oriented |
+| Portfolio | `portfolio_categories` | Provisional | If portfolio grouping is needed | Optional support table |
+| Cover answer | `cover_answer_pages` | Add Now | Store answer content for cover questions | Usually linked to `products` or `product_editions` |
+| Cover answer | `cover_answer_qr_logs` | Provisional | Track scan/use history if needed later | Belongs to answer page |
+| Legal content | `legal_contents` | Optional | Terms, privacy, and similar legal pages | Keep in plan; create only if existing `pages` or `options` structure is not enough |
+| Career | `careers` | Add Now | Publish job openings | Standalone content table |
+| Career | `career_applications` | Add Now | Store applicant data and file references | Belongs to `careers` |
+| Review support | `review_replies` | Provisional | Admin reply or moderation notes | Belongs to `reviews` |
+| Review support | `review_moderation_logs` | Provisional | Track moderation history | Belongs to `reviews` |
+
+## Suggested Starting Adjustment Order
+
+This is the recommended order for table planning and manual creation.
+
+1. Product foundation support
+   Tables: `child_categories`, `academic_classes`, `product_child_category`, `product_class`, `editions`, `product_edition_groups`, `product_edition_group_products`, `order_sources`
+   Optional in this phase if needed: `product_landing_pages`
+2. Content and legal support
+   Tables: `cover_answer_pages`, `careers`, `career_applications`
+   Optional in this phase if needed: `legal_contents`
+3. Dynamic data collection and quiz foundation
+   Tables: `information_forms`, `information_form_fields`, `quiz_categories`
+4. Workflow-heavy or still-moving modules
+   Tables: representative, specimen, quiz attempts, spam orders, portfolio, review support
+
+## First-Pass Relation Direction
+
+These are the safest relation decisions to preserve during table adjustments:
+
+- `subcategories.category_id` should continue to point to `categories.id`
+- `child_categories` should point to `categories.id` and `subcategories.id`
+- `class_subject` should point to `subjects.id` and `academic_classes.id`
+- `products.edition_id` should point to `editions.id`
+- `product_edition_groups.main_product_id` should point to `products.id`
+- `product_edition_group_products.product_edition_group_id` should point to `product_edition_groups.id`
+- `product_edition_group_products.product_id` should point to `products.id`
+- `product_landing_pages.product_id` should point to `products.id`
+- `order_sources` should become the standard source dictionary for order-related flows
+- Existing orders should be backfilled only when `orders.order_source_id` is null; do not overwrite the legacy `orders.source` key until checkout/POS compatibility is fully migrated.
+- `spam_orders.order_source_id` should point to `order_sources.id`; `spam_orders.converted_order_id` should point to the normal `orders.id` after an approved conversion.
+- `spam_order_items`, `spam_order_shippings`, and `spam_order_logs` should use cascade foreign keys to `spam_orders`; legacy parent table relations should stay indexed until each parent engine/data is audited.
+- `career_applications.career_id` should point to `careers.id`
+- `information_form_fields.information_form_id` should point to `information_forms.id`
+- `cover_answer_pages.product_id` or `product_edition_id` should be chosen consistently, not both loosely
+
+## Edition Foundation Update
+
+Current working direction for linked book editions:
+
+- Each edition remains a separate record in `products`
+- `products.edition` may remain temporarily for backward compatibility and display fallback
+- New normalized edition selection should use `products.edition_id`
+- Same-book edition families should be managed from backend through `product_edition_groups`
+- Linked products inside a family should be stored in `product_edition_group_products`
+- `sort_order` decides the forward edition flow, so older product pages can show newer editions while the latest edition page shows none
+
+## Caution Areas
+
+- Do not rush hard foreign keys onto fragile legacy tables that are already live unless the data is cleaned first.
+- New tables can use stronger constraints from day one, but existing legacy relations may need a staged cleanup.
+- If a module is still unclear, create the parent/master table first and delay complex child tables until the business rules are clearer.
+- Keep naming consistent now so later SQL, Laravel models, and reports stay maintainable.
+
+## Practical Next Step
+
+Before manual table creation begins:
+
+1. Mark each `Add Now` table as `Confirmed` or `Provisional for now`
+2. Keep `Optional` tables in the plan and create them only if the real module flow needs them
+3. For each confirmed table, write the first-pass column list
+4. For each relation column, decide whether to add a live foreign key immediately or after data cleanup
+5. Create the tables in dependency order, not random order
+
+## Confirmed First-Pass Column Drafts
+
+These are the recommended starting columns for the currently confirmed `Add Now` tables. They are designed to match the existing panel where needed, while keeping the new tables cleaner and easier to maintain.
+
+### 1. `child_categories`
+
+Purpose:
+Third taxonomy layer under category and subcategory.
+
+Suggested columns:
+
+- `id`
+- `category_id`
+- `subcategory_id`
+- `name`
+- `slug`
+- `icon` nullable
+- `cover_image` nullable
+- `description` nullable
+- `meta_title` nullable
+- `meta_description` nullable
+- `meta_image` nullable
+- `status` default active
+- `sort_order` nullable
+- `created_by` nullable
+- `updated_by` nullable
+- `deleted_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- index: `category_id`
+- index: `subcategory_id`
+- unique: `slug`
+- optional unique pair later if needed: `subcategory_id + name`
+- foreign key later if safe: `category_id -> categories.id`
+- foreign key later if safe: `subcategory_id -> subcategories.id`
+
+### 2. `academic_classes`
+
+Purpose:
+Store academic levels such as `8`, `SSC`, `HSC`.
+
+Suggested columns:
+
+- `id`
+- `name`
+- `slug`
+- `short_name` nullable
+- `description` nullable
+- `status` default active
+- `sort_order` nullable
+- `created_by` nullable
+- `updated_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- unique: `slug`
+- optional unique later: `name`
+- index: `status`
+- no parent foreign key needed
+
+### 3. `product_child_category`
+
+Purpose:
+Connect products to child categories if product taxonomy remains relation-based.
+
+Suggested columns:
+
+- `id`
+- `product_id`
+- `child_category_id`
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- index: `product_id`
+- index: `child_category_id`
+- unique pair: `product_id + child_category_id`
+- foreign key if safe: `product_id -> products.id`
+- foreign key if safe: `child_category_id -> child_categories.id`
+
+### 4. `order_sources`
+
+Purpose:
+Standardize source values used by orders and reports.
+
+Suggested starter rows:
+
+- `website`
+- `pos`
+- `knowledge_drive_website`
+- `knowledge_drive_app`
+- `kids`
+
+Suggested columns:
+
+- `id`
+- `name`
+- `slug`
+- `code` nullable
+- `description` nullable
+- `status` default active
+- `sort_order` nullable
+- `is_system` default true
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- unique: `slug`
+- optional unique later: `code`
+- index: `status`
+- later relation direction: add `order_source_id` to `orders` while keeping legacy `source` temporarily if needed
+
+### 5. `quiz_categories`
+
+Purpose:
+Category master for daily quiz.
+
+Suggested columns:
+
+- `id`
+- `name`
+- `slug`
+- `description` nullable
+- `icon` nullable
+- `cover_image` nullable
+- `status` default active
+- `sort_order` nullable
+- `created_by` nullable
+- `updated_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- unique: `slug`
+- index: `status`
+- optional unique later: `name`
+
+### 6. `information_forms`
+
+Purpose:
+Define each dynamic information collection form.
+
+Suggested columns:
+
+- `id`
+- `title`
+- `slug`
+- `description` nullable
+- `target_type` nullable
+  Example: `public`, `representative`, `admin`
+- `success_message` nullable
+- `submit_button_text` nullable
+- `status` default active
+- `starts_at` nullable
+- `ends_at` nullable
+- `created_by` nullable
+- `updated_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- unique: `slug`
+- index: `status`
+- index: `target_type`
+- index: `starts_at`
+- index: `ends_at`
+
+### 7. `information_form_fields`
+
+Purpose:
+Store the configurable fields for each dynamic form.
+
+Suggested columns:
+
+- `id`
+- `information_form_id`
+- `label`
+- `name`
+- `field_type`
+  Example: `text`, `phone`, `email`, `select`, `checkbox`, `radio`, `date`, `textarea`, `file`
+- `placeholder` nullable
+- `help_text` nullable
+- `default_value` nullable
+- `options_json` nullable
+- `validation_rules` nullable
+- `is_required` default false
+- `is_active` default true
+- `show_in_list` default false
+- `sort_order` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- index: `information_form_id`
+- index: `field_type`
+- index: `sort_order`
+- unique pair: `information_form_id + name`
+- foreign key if safe: `information_form_id -> information_forms.id`
+
+### 8. `cover_answer_pages`
+
+Purpose:
+Store answer content linked to a book/product cover question and QR destination page.
+
+Suggested columns:
+
+- `id`
+- `product_id` nullable
+- `title`
+- `slug`
+- `question_text` nullable
+- `answer_title` nullable
+- `answer_content` nullable
+- `answer_image` nullable
+- `answer_file` nullable
+- `external_video_url` nullable
+- `seo_title` nullable
+- `seo_description` nullable
+- `seo_image` nullable
+- `status` default active
+- `published_at` nullable
+- `created_by` nullable
+- `updated_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- unique: `slug`
+- index: `product_id`
+- index: `status`
+- index: `published_at`
+- foreign key if safe: `product_id -> products.id`
+
+### 9. `careers`
+
+Purpose:
+Store job openings published on the website.
+
+Suggested columns:
+
+- `id`
+- `title`
+- `slug`
+- `job_code` nullable
+- `department` nullable
+- `location` nullable
+- `employment_type` nullable
+  Example: `full_time`, `part_time`, `contract`, `internship`
+- `vacancy` nullable
+- `salary_text` nullable
+- `short_description` nullable
+- `description` nullable
+- `requirements` nullable
+- `responsibilities` nullable
+- `benefits` nullable
+- `application_deadline` nullable
+- `status` default active
+- `is_featured` default false
+- `published_at` nullable
+- `created_by` nullable
+- `updated_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- unique: `slug`
+- optional unique later: `job_code`
+- index: `status`
+- index: `application_deadline`
+- index: `published_at`
+
+### 10. `career_applications`
+
+Purpose:
+Store submitted job applications.
+
+Suggested columns:
+
+- `id`
+- `career_id`
+- `full_name`
+- `email` nullable
+- `phone`
+- `alternate_phone` nullable
+- `address` nullable
+- `current_organization` nullable
+- `current_designation` nullable
+- `experience_years` nullable
+- `expected_salary` nullable
+- `cover_letter` nullable
+- `resume_file` nullable
+- `portfolio_url` nullable
+- `linkedin_url` nullable
+- `status` default pending
+  Example: `pending`, `reviewed`, `shortlisted`, `rejected`, `hired`
+- `admin_note` nullable
+- `applied_at` nullable
+- `reviewed_at` nullable
+- `reviewed_by` nullable
+- `created_at`
+- `updated_at`
+
+Suggested indexes and relations:
+
+- index: `career_id`
+- index: `status`
+- index: `applied_at`
+- index: `reviewed_at`
+- foreign key if safe: `career_id -> careers.id`
+- foreign key later if safe: `reviewed_by -> users.id`

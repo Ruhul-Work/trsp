@@ -1,0 +1,45 @@
+# =========================================================
+# TRSP root .gitignore
+# Laravel-specific rules for the app live in core/.gitignore
+# =========================================================
+
+# ---- User uploaded files (product images, invoices, PDFs...) ----
+# Server data, not source code. Keep only the folder's index.php guard.
+/uploads/*
+!/uploads/index.php
+
+# ---- Folders unrelated to the main app (see AGENTS.md) ----
+/blog/
+/backup/*
+!/backup/index.php
+/tmp/
+/log/*
+!/log/index.php
+/cgi-bin/
+/.well-known/
+/.agents/
+/.git-old/
+
+# ---- Laravel generated cache ----
+/core/bootstrap/cache/*.php
+
+# ---- Archives, dumps, backups ----
+*.zip
+*.rar
+*.7z
+*.tar
+*.tar.gz
+*.bak
+*.log
+
+# ---- Environment / secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- OS / editor ----
+.DS_Store
+Thumbs.db
+desktop.ini
+/.idea/
+/.vscode/
