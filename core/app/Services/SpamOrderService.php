@@ -274,6 +274,9 @@ class SpamOrderService
                 ]);
             }
 
+            // The converted order is a normal order now, so it reduces stock.
+            app(OrderService::class)->saveStockForOrder($order);
+
             if ((int) $spamOrder->payment_method_id === 1) {
                 OrderTransaction::create([
                     'order_id' => $order->id,

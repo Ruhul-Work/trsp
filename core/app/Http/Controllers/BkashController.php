@@ -14,8 +14,7 @@ use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Cache;
 use App\Services\OrderService;
-use App\Services\CartService;
-use ReflectionMethod;
+use Illuminate\Support\Facades\DB;
 
 
 class BkashController extends Controller
@@ -29,22 +28,27 @@ class BkashController extends Controller
 
     public function __construct()
     {
-        
-        
-        $this->base_url = 'https://tokenized.pay.bka.sh/v1.2.0-beta';
-        $this->username = "01732325310";
-        $this->password = ",b[C4K8C-pf";
-        $this->app_key = "aq5HAqhaXaQr8heBEKJTDPXItc";
-        $this->app_secret ="Zna7vEghmrnMmg4wVZDvOA9UXWKHMOCvg3eSlysSVNfQHJudI0BH";
-        
-        // $this->base_url = 'https://checkout.pay.bka.sh/v1.2.0-beta';
-        // $this->username = "ENGLISHMOJARM50575_CHKOUT";
-        // $this->password = "!10-]JH]5sC";
-        // $this->app_key = "jfcQs5ucvcpTPM43d7JwYhGTch";
-        // $this->app_secret = "TNhPjNYnpk7eYrqdqfBFfYkxCtcrMNSplgTx1avQJUozNkJtn0AF";
+        // Credentials come from .env through config/services.php (BKASH_* keys), so they are not
+        // stored in the code and the endpoint can be switched (live or sandbox) without code changes.
+        $this->base_url = config('services.bkash.base_url');
+        $this->username = config('services.bkash.username');
+        $this->password = config('services.bkash.password');
+        $this->app_key = config('services.bkash.app_key');
+        $this->app_secret = config('services.bkash.app_secret');
 
 
+    }
 
+    /**
+     * True when every bKash setting needed for an API call is filled in.
+     */
+    private function hasCredentials(): bool
+    {
+        return ! empty($this->base_url)
+            && ! empty($this->username)
+            && ! empty($this->password)
+            && ! empty($this->app_key)
+            && ! empty($this->app_secret);
     }
 
     public function authHeaders()
@@ -144,6 +148,16 @@ class BkashController extends Controller
 
     public function createPayment(Request $request)
     {
+        // Without the BKASH_* keys in .env the bKash API call cannot work. Stop here with a clear
+        // log entry and send the customer through the normal failed-payment flow.
+        if (! $this->hasCredentials()) {
+            Log::error('bKash payment stopped: BKASH_* keys are missing in .env (config/services.php bkash block).');
+
+            $this->cancelUnpaidHoldOrder($request->order_id);
+
+            return redirect()->route('payment.failed', ['error' => 'bKash payment is not available right now']);
+        }
+
         $orderId = decrypt($request->order_id);
 
         if (!empty($orderId)) {
@@ -226,63 +240,49 @@ class BkashController extends Controller
             if (array_key_exists("statusCode", $res_array) && $res_array['statusCode'] == '0000' && array_key_exists("transactionStatus", $res_array) && $res_array['transactionStatus'] == 'Completed') {
                 // Payment success case
                 $orderId = decrypt($request->order_id);
-                $order = Order::find($orderId);
-                $order->order_status_id=1;//pending
-                
-            
-                $payment = new OrderTransaction();
-                $payment->order_id = $order->id;
-                $payment->order_number = $order->order_number;
-                $payment->user_id = $order->user_id;
-                $payment->method_id = 2;
-                $payment->amount = $order->total;
-                $payment->method_name = 'bkash';
-                $payment->transaction_id = $res_array['trxID'];
-                $payment->payment_id = $res_array['paymentID'];
-                //$payment->payment_id = $res_array['paymentID'];
-                $payment->customerMsisdn = $res_array['customerMsisdn'];
-                $payment->notes = 'mobile_number: ' . $res_array['customerMsisdn'] . ', paymentID: ' . $res_array['paymentID'];
-                $payment->status = 1;
-                $payment->save();
+                $order = Order::findOrFail($orderId);
 
-                $transactionSum = $order->transactions()->sum('amount');
-                $paymentStatus = $order->total <= $transactionSum ? 'paid' : ($transactionSum == 0 ? 'unpaid' : 'partial');
-                $order->payment_status = $paymentStatus;
-                $order->save();
+                // A repeated callback for the same bKash transaction must not add a second payment or stock entry.
+                $alreadyRecorded = $order->transactions()
+                    ->where('transaction_id', $res_array['trxID'])
+                    ->exists();
 
+                if (! $alreadyRecorded) {
+                    // Payment, payment status and stock are saved together; any failure rolls all of them back.
+                    DB::transaction(function () use ($order, $res_array) {
+                        $order->order_status_id = 1; // pending: the order leaves Hold now that it is paid
+                        $order->save();
 
-                $user = User::find($order->user_id);
+                        $payment = new OrderTransaction();
+                        $payment->order_id = $order->id;
+                        $payment->order_number = $order->order_number;
+                        $payment->user_id = $order->user_id;
+                        $payment->method_id = 2;
+                        $payment->amount = $order->total;
+                        $payment->method_name = 'bkash';
+                        $payment->transaction_id = $res_array['trxID'];
+                        $payment->payment_id = $res_array['paymentID'];
+                        $payment->customerMsisdn = $res_array['customerMsisdn'];
+                        $payment->notes = 'mobile_number: ' . $res_array['customerMsisdn'] . ', paymentID: ' . $res_array['paymentID'];
+                        $payment->status = 1;
+                        $payment->save();
 
-                if ($user && !Auth::check()) {
-                    //Auth::login($user);
+                        $transactionSum = $order->transactions()->sum('amount');
+                        $paymentStatus = $order->total <= $transactionSum ? 'paid' : ($transactionSum == 0 ? 'unpaid' : 'partial');
+                        $order->payment_status = $paymentStatus;
+                        $order->save();
+
+                        // Reduce stock from the saved order items (works for cart and direct orders).
+                        app(OrderService::class)->saveStockForOrder($order);
+                    });
                 }
 
+                    // Clear the cart only when this bKash order came from the cart checkout.
+                    if ((int) session('bkash_cart_order_id') === (int) $order->id) {
+                        session()->forget(['couponId', 'couponDiscount', 'bkash_cart_order_id']);
+                        session()->forget('cart.items');
+                    }
 
-                // if ($order->shipping->email) {
-                //     Mail::to($order->shipping->email)->send(new OrderPlaced($order));
-                // }
-                
-                
-                 //customization
-                
-                // Manually create an instance of OrderService
-                $cartService = app(CartService::class); // Resolve the CartService dependency
-                $orderService = new OrderService($cartService);
-
-                // Use Reflection to access the private method
-                $reflection = new ReflectionMethod(OrderService::class, 'saveStockInfo');
-                $reflection->setAccessible(true); // Make the method accessible
-
-                // Call the private method
-                $reflection->invoke($orderService, $order, session()->get('cart.items', []));
-                
-                
-                
-                
-                    // Clear session data
-                    session()->forget(['couponId', 'couponDiscount']);
-                    session()->forget('cart.items');
-                
                     // if ($order->shipping->email) {
                     //     Mail::to($order->shipping->email)->send(new OrderPlaced($order));
                     // }
@@ -301,19 +301,40 @@ class BkashController extends Controller
                   //return view('bkash.success')->with(['response' => $res_array['trxID']]);
             }
 
-               
-            
-                //$orderId = decrypt($request->order_id);
-                //$order = Order::find($orderId)->delete();
-            
-                return redirect()->route('payment.failed',['error' =>"Invalid Payment"]);
-            
+            $this->cancelUnpaidHoldOrder($request->order_id);
+
+            return redirect()->route('payment.failed',['error' =>"Invalid Payment"]);
+
         } else {
-                //$orderId = decrypt($request->order_id);
-                //$order = Order::find($orderId)->delete();
-                return redirect()->route('payment.failed',['error' => 'Payment Cancelled']);
-           
+            $this->cancelUnpaidHoldOrder($request->order_id);
+
+            return redirect()->route('payment.failed',['error' => 'Payment Cancelled']);
         }
+    }
+
+    /**
+     * A failed or cancelled bKash payment cancels its Hold order. Hold orders never
+     * reduced stock, so there is nothing to return. Paid or already-active orders are left untouched.
+     */
+    private function cancelUnpaidHoldOrder($encryptedOrderId): void
+    {
+        try {
+            $orderId = decrypt($encryptedOrderId);
+        } catch (\Throwable $e) {
+            return;
+        }
+
+        DB::transaction(function () use ($orderId) {
+            $order = Order::lockForUpdate()->find($orderId);
+
+            if (! $order || (int) $order->order_status_id !== 8 || $order->transactions()->sum('amount') > 0) {
+                return;
+            }
+
+            $order->order_status_id = 5; // cancelled
+            $order->save();
+            $order->logAction('bKash payment failed or cancelled; order cancelled');
+        });
     }
 
 

@@ -4,6 +4,57 @@
     <title>Create Order</title>
 @endsection
 @section('content')
+    <style>
+        .pos-section-title {
+            margin: 0 0 1rem;
+            text-align: center;
+            font-size: 1.25rem;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            color: #312e81;
+        }
+
+        .pos-section-title::after {
+            content: '';
+            display: block;
+            width: 48px;
+            height: 3px;
+            margin: 0.4rem auto 0;
+            border-radius: 3px;
+            background: linear-gradient(90deg, #6366f1, #8b5cf6);
+        }
+
+        .pos-create-customer-btn {
+            gap: 0.35rem;
+            margin-left: 0.5rem;
+            padding: 0.45rem 0.95rem;
+            border: 0;
+            border-radius: 8px;
+            font-weight: 600;
+            color: #fff;
+            background: linear-gradient(135deg, #6366f1, #4f46e5);
+            box-shadow: 0 4px 10px rgba(79, 70, 229, 0.25);
+            transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+        }
+
+        .pos-create-customer-btn:hover,
+        .pos-create-customer-btn:focus {
+            color: #fff;
+            background: linear-gradient(135deg, #4f46e5, #4338ca);
+            box-shadow: 0 6px 14px rgba(79, 70, 229, 0.35);
+            transform: translateY(-1px);
+        }
+
+        .pos-create-customer-btn:focus-visible {
+            outline: 2px solid #a5b4fc;
+            outline-offset: 2px;
+        }
+
+        .pos-create-customer-btn svg {
+            width: 16px;
+            height: 16px;
+        }
+    </style>
     {{--    <div class="page-wrapper pos-pg-wrapper ms-0"> --}}
     <div class="content pos-design p-0">
 
@@ -215,8 +266,7 @@
                     <div class="col-md-12">
                         <aside class="product-order-list shadow">
 
-                            <h3 class="offcanvas-title text-center mb-2 text-success" id="offcanvasBottomLabel">Shipping
-                                Information</h3>
+                            <h3 class="pos-section-title" id="offcanvasBottomLabel">Shipping Information</h3>
                                 
                                 
                                 
@@ -235,9 +285,9 @@
                 <!-- Options for customer selection -->
             </select>
         </div>
-        <a href="#" class="btn btn-success d-flex align-items-center" data-bs-toggle="modal"
+        <a href="#" class="btn pos-create-customer-btn d-flex align-items-center" data-bs-toggle="modal"
            data-bs-target="#create">
-            <i data-feather="user-plus" class="me-1"></i>
+            <i data-feather="user-plus"></i>
             <span>Create</span>
         </a>
     </div>
@@ -322,8 +372,7 @@
                                                     <div class="form-group">
                                                         <label for="country">Country <i class="fa fa-asterisk"
                                                                 style="color:red"></i></label>
-                                                        <select class="form-control " id="country_id" name="country_id"
-                                                            onchange="GetCities()">
+                                                        <select class="form-control " id="country_id" name="country_id">
                                                             <option value="">Select Country</option>
                                                             @foreach ($countries as $key => $co)
                                                                 <option value="{{ $co->id }}">
@@ -335,13 +384,24 @@
                                                 </div>
                                                 <div class="col-md-3">
                                                     <div class="form-group">
-                                                        <label for="city">City: <i class="fa fa-asterisk"
+                                                        <label for="division_id">Division:</label>
+                                                        <select class="form-control " id="division_id" name="division_id" disabled>
+                                                            <option value="">Select Division</option>
+                                                            @foreach ($divisions as $division)
+                                                                <option value="{{ $division->id }}">{{ $division->name }}</option>
+                                                            @endforeach
+                                                        </select>
+                                                    </div>
+                                                </div>
+                                                <div class="col-md-3">
+                                                    <div class="form-group">
+                                                        <label for="city">District/City: <i class="fa fa-asterisk"
                                                                 style="color:red"></i> <span class="refresh"
-                                                                title="Refresh City">
+                                                                title="Refresh District">
                                                                 <i class=" text-danger ri-restart-line"></i>
                                                             </span> </label>
                                                         <select class="form-control  select2" id="city_id"
-                                                            name="city_id" onchange="GetUpazilas()">
+                                                            name="city_id">
 
                                                         </select>
                                                     </div>
@@ -363,11 +423,11 @@
                                                             name="zip">
                                                     </div>
                                                 </div>
-                                                <div class="col-md-9">
+                                                <div class="col-md-6">
                                                     <div class="form-group">
                                                         <label>Address <i class="fa fa-asterisk"
                                                                 style="color:red"></i></label>
-                                                        <textarea id="address" class="form-control " name="address" required=""
+                                                        <textarea id="address" class="form-control " name="address" required="" rows="1"
                                                             placeholder="Enter Flat No./ House/ Road"></textarea>
                                                     </div>
                                                 </div>
@@ -667,37 +727,13 @@
             });
         }
 
+        @include('backend.modules.pos.partials.payment_list_script')
+
         $(document).ready(function() {
-            // payment saving form using modal
+            // payment saving form using modal; the payment list may total at most the order total
             $('#orderPaymentMethod').on('submit', function(event) {
                 event.preventDefault();
-                var form_data = $(this).serialize();
-                $.ajax({
-                    type: 'POST',
-                    url: '{{ route('pos.method.store') }}',
-                    data: form_data,
-                    success: function(response) {
-
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Success',
-                            text: response.success
-                        });
-                        $('.summary').html(response.html);
-
-                        $('#payment').modal('toggle');
-
-                    },
-                    error: function(xhr, status, error) {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Error',
-                            text: xhr.responseJSON.errors ? Object.values(xhr
-                                    .responseJSON.errors)[0][0] :
-                                'An error occurred while submitting the form. Please try again.'
-                        });
-                    }
-                });
+                AddPaymentToList($(this), ReadPageAmount('.totalAmount'));
             });
 
         });
@@ -1277,23 +1313,7 @@
                             $("#address").val(response.address);
 
 
-                            $('#country_id').off('change').val(response.country_id).trigger(
-                                "change").on('change', function(event) {
-                                event.preventDefault();
-                            });
-
-
-                            setTimeout(function() {
-                                $('#city_id').off('change').val(response.city_id)
-                                    .trigger("change").on('change', function(event) {
-                                        event.preventDefault();
-                                    });
-                            }, 1000);
-
-                            setTimeout(function() {
-                                $('#upazila_id').val(response.upazila_id).trigger(
-                                    "change");
-                            }, 1300);
+                            FillAddress(response);
 
                             $("#zip").val(response.zip);
 
@@ -1402,63 +1422,11 @@
         }
         productList();
 
-        function GetCities() {
-            var countryId = $('#country_id').val();
-            if (countryId) {
-                $.ajax({
-                    url: '{{ route('places.cities') }}',
-                    type: 'POST',
-                    data: {
-                        _token: '{{ csrf_token() }}',
-                        country_id: countryId
-                    },
-                    success: function(data) {
-                        $('#city_id').html(null);
-                        $.each(data, function(index, city) {
-                            $('#city_id').append($('<option>', {
-                                value: city.id,
-                                text: city.name
-                            }));
-                        });
-                        GetUpazilas(); // Fetch Upazilas after populating cities
-                    },
-                    error: function(xhr, status, error) {
-                        console.error('Error fetching cities:', error);
-                    }
-                });
-            }
-        }
+        @include('backend.modules.pos.partials.address_script')
 
-        function GetUpazilas() {
-            var cityId = $('#city_id').val();
-            if (cityId) {
-                $.ajax({
-                    url: '{{ route('places.upazilas') }}',
-                    type: 'POST',
-                    data: {
-                        _token: '{{ csrf_token() }}',
-                        city_id: cityId
-                    },
-                    success: function(data) {
-                        $('#upazila_id').html(null);
-                        $.each(data, function(index, upazila) {
-                            $('#upazila_id').append($('<option>', {
-                                value: upazila.id,
-                                text: upazila.name
-                            }));
-                        });
-                    },
-                    error: function(xhr, status, error) {
-                        console.error('Error fetching upazilas:', error);
-                    }
-                });
-            }
-        }
-
-
-        $('.refresh').on('click', function(e) {
-            GetCities();
-        });
+        // A new order starts with empty district and upazila lists.
+        FillPlaceSelect($('#city_id'), [], 'Select District');
+        FillPlaceSelect($('#upazila_id'), [], 'Select Upazila');
 
         let posShippingMode = 'auto';
         let posShippingRequest = null;

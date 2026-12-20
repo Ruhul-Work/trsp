@@ -375,7 +375,12 @@
                                 type: "GET",
                                 url: `${href}?payment_status=${selectedStatus}&order_ids=${encodeURIComponent(JSON.stringify(selectedOrderIds))}`,
                                 success: function(response) {
-                                    Swal.fire("Success!", response.message, "success");
+                                    // "warning" means some orders were skipped because their payments do not match.
+                                    if (response.status === 'warning') {
+                                        Swal.fire("Some orders were not changed", response.message, "warning");
+                                    } else {
+                                        Swal.fire("Success!", response.message, "success");
+                                    }
                                     $('.AjaxDataTable').DataTable().ajax.reload();
                                 },
                                 error: function(error) {

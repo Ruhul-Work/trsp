@@ -12,6 +12,10 @@ Status values:
 - `Done`: Implemented and verified
 - `Blocked`: Waiting for decision, data, access, or design
 
+Last reconciled: 2026-12-19, against the work log, recorded user feedback and current routes/models/services. Implementation evidence does not mean full business QA passed. The 2026-12-17 automated results are historical checks, not a new test run today.
+
+Current checkpoint: finish post-upgrade Website checkout, direct-order and POS regression QA. POS order-edit shipping was updated on 2026-12-20; browser QA is pending. See [roadmap](TRSP_ROADMAP.md).
+
 ## 1. Product Management
 
 Status: In Progress
@@ -26,12 +30,17 @@ Initial requirements:
 - Adapt products for books/publications
 - Product/book fields may include author, publisher, ISBN, edition, year, pages, language, and format after confirmation
 
-Open decisions:
+Confirmed implementation:
 
-- How child category should connect with category and subcategory
-- Whether `class` is only for academic grouping, filtering, or both
-- Whether `subject` connects to class, category, or product directly
-- Should books and other products share the same product table?
+- Product forms follow Category -> Subcategory -> Child Category, with server-side taxonomy validation.
+- Subjects map to academic classes through `class_subject`; products use `product_class` and subject relations. Product subject selection is filtered and validated against the selected classes.
+- Books and stationery currently share `products`; no separate product-table redesign is approved.
+- Child-category snapshots are copied to order items.
+
+Remaining decisions and QA:
+
+- Finish real-data create/edit checks, bundle taxonomy checks and decide the remaining frontend class/subject filters.
+- Finalize any additional publication metadata and validate new-order taxonomy snapshots.
 
 ## 2. Order Management
 
@@ -51,10 +60,33 @@ Confirmed data direction:
 - Initial rows are seeded once and can later be managed from a small backend CRUD screen.
 - Existing orders are backfilled only when `order_source_id` is null.
 
-Open decisions:
+Implementation and remaining work:
 
-- Whether all sources use the same checkout/order table
-- Whether external sources are entered manually or synced by API
+- The source database foundation was verified on 2026-09-02. Website/POS source assignment and the order-list source filter are implemented; do not repeat the initial schema setup blindly.
+- Website checkout, direct orders and POS use the existing normal-order storage; suspicious Website COD submissions are quarantined before a normal order is created.
+- Verify newly saved orders, source filters, totals, transactions, stock and invoices after the Laravel upgrade. Source-wise reporting remains pending.
+- External App/Knowledge Drive/Kids intake and API synchronization rules are still undecided; master source rows do not imply integrations exist.
+
+Confirmed shipping:
+
+- Website checkout, direct orders and POS Add Sale use `ShippingChargeService`: 70 up to 1kg, then 20 for every started additional 1kg, configurable through Order Settings.
+- Product weights are stored in grams. Bundle component weights and existing free-shipping/payment-method rules are retained.
+- Final automatic shipping is calculated on the server. POS manual overrides are described in section 8.
+
+Confirmed stock, payment and rounding rules (2026-12-19, from QA orders #49458 and #49459):
+
+- Normal orders reduce stock when created: Website COD, direct product COD, POS, and spam-to-order conversion.
+- bKash/prepaid orders are created on Hold and reduce stock only after a successful payment callback, based on the saved order items, not the session cart.
+- A failed or cancelled bKash payment cancels the Hold order inside a DB transaction; no stock is touched because none was reduced.
+- Cancelling returns stock; reactivating a cancelled order reduces it again; single and bulk delete return stock.
+- POS may sell into negative stock.
+- POS order edit shows existing payments so they can be removed; saving syncs stored payments to that list (soft delete). Gateway payment rows are not removable from POS edit. (Kept, user confirmed 2026-12-20.)
+- POS shipping stores the division derived from the selected city.
+- Unit prices after discount are rounded to whole taka.
+- Payment gateway and courier API code stays as-is so endpoints can be replaced later.
+- Payment status follows the recorded payments (2026-12-20): the order-list "Payment Status" action changes an order only when its payments support the chosen status; otherwise the order is listed as not changed and the payment must be added or removed on the Transactions page.
+- Overpayment (2026-12-20): POS create, POS edit and the Transactions page warn when a payment would take the list over the amount due; the operator can change the amount or confirm. Record only the amount kept (an order of 450 paid with 500 cash is recorded as 450; the 50 change is not recorded).
+- Open: courier "delivered" marks an order paid without a payment record. Deferred until the courier requirements are clear.
 
 ## 3. Product Landing Page
 
@@ -72,15 +104,16 @@ Current implementation decision:
 - A direct order contains only the selected product and quantity, and never adds, removes, or clears the visitor's existing cart
 - Direct orders use the existing website order source, payment flow, customer/shipping snapshots, and COD-only spam screening
 
-Open decisions:
+Implementation and remaining work:
 
-- Should landing page orders go to regular order management?
-- Should the form support one-click order without cart?
-- Should landing page design be controlled per product or use one global template?
+- Inline direct-order intake, shared server-side shipping and COD spam screening are implemented.
+- Normal direct orders enter regular order management; quarantined COD orders enter the separate spam workflow.
+- Full populated-order QA, payment progression and proof that existing cart/coupon state remains intact are pending after the upgrade.
+- A separate per-product landing-page designer is not approved or required for the current shared detail template.
 
 ## 4. Book Edition System
 
-Status: Draft
+Status: In Progress (implemented; broader QA pending)
 
 Initial requirements:
 
@@ -91,12 +124,17 @@ Initial requirements:
 Current working direction:
 
 - Each edition will remain a separate `product`
-- Product create/edit will move toward selecting an edition from a managed `editions` list instead of long-term free text only
+- Product create/edit select or create editions through Select2 backed by the managed `editions` list
 - `products.edition_id` will store the normalized edition reference
 - Backend linking will be manual: admin selects a main product, then assigns related edition products
 - Linked edition products will carry a `sort_order` so older product pages can show newer editions only
 - The latest edition page should not show links to previous editions
 - Stock, price, title, ISBN, and other commercial fields stay product-specific per edition
+
+Verification and remaining work:
+
+- Edition CRUD, backend linking and frontend newer-edition cards are implemented. The user confirmed the visible edition cards on 2026-09-01.
+- Recheck create/edit/delete, a 2-3 edition chain and product/cart behavior after the Laravel upgrade before marking the entire module Done.
 
 ## 5. Report Module
 
@@ -129,7 +167,7 @@ Open decisions:
 
 ## 7. Order Spam Management
 
-Status: Draft
+Status: In Progress (Phase 1 user-reviewed; post-upgrade QA pending)
 
 Initial requirements:
 
@@ -140,11 +178,12 @@ Initial requirements:
 - A released review record must create a new normal order and retain `converted_order_id` for audit history
 - Spam review data must not affect stock, courier, invoice, normal order SMS, or normal sales reports before conversion
 
-Open decisions:
+Confirmed Phase 1 and remaining work:
 
-- Initial automatic scope is Website COD only; POS and prepaid gateway flows remain unchanged
-- Initial score rules are repeat phone orders, same-product repeats, cancellation/return history, repeated address use, and unusually high quantity
-- Manual marking of an already-created normal order is a later workflow because it requires a careful order/stock migration decision
+- Initial automatic scope is Website COD only; POS and prepaid gateway flows remain outside quarantine.
+- A score of 40 or more quarantines the submission. Rules cover repeat phone orders, same-product repeats, cancellation/return history, repeated address use and unusually high quantity.
+- The user reviewed the list/detail and review/conversion flow on 2026-09-13. Repeat quarantine/conversion, stock and report-exclusion checks after the upgrade.
+- POS/App intake, dynamic rule configuration and manual transfer of existing normal orders remain later enhancements; these are not part of the verified Phase 1.
 
 ## 8. POS System
 
@@ -162,11 +201,13 @@ Confirmed shipping direction:
 - A manual override must not be overwritten when cart quantities change unless the operator explicitly resets to automatic calculation.
 - Automatic POS shipping is recalculated server-side before saving the order; a manual override remains intentional and is saved as entered.
 
-Open decisions:
+Implementation and remaining work:
 
-- Whether POS order uses same order flow as website
-- POS payment methods
-- Stock deduction and invoice format
+- POS uses the shared order service and existing order/stock/transaction storage, with the POS source ID and legacy source retained.
+- The user confirmed automatic Add Sale shipping on 2026-09-14. The upgraded automated suite also checks server-side weights and endpoint authentication.
+- Manual zero/nonzero amounts, Auto reset, saved totals, payment combinations, stock and invoices still require full browser/order QA.
+- POS order edit (2026-12-20): the saved shipping charge is kept when the order is opened; it is recalculated from the shipping settings when products or quantities change; a manual amount and an "Auto" recalculation are available; paid orders keep their shipping. The server applies the same rule and calculates the total on save. The address uses Country -> Division -> District -> Upazila like order creation.
+- Any new POS payment methods or invoice redesign require separate decisions.
 
 ## 9. Representative Module
 
@@ -256,14 +297,14 @@ Status: Draft
 
 Initial requirements:
 
-- Courier management module will exist
+- Reuse the existing courier management module
 - Orders should be connectable to a courier or delivery method
 - Courier setup should support delivery workflow and courier-wise reporting
 
 Open decisions:
 
 - Which courier providers will be used first
-- Whether delivery charge rules are global, area-based, or courier-based
+- Provider booking/API workflow, carrier-specific exceptions and operational reporting; the current shared weight-based shipping rule is already confirmed
 - Whether courier booking is manual or API-driven
 
 ## 15. Cover Answer System
@@ -284,13 +325,14 @@ Open decisions:
 
 ## 16. Website Setting
 
-Status: Draft
+Status: In Progress (shipping settings implemented; wider cleanup pending)
 
 Initial requirements:
 
-- Website settings module will exist
+- Reuse the existing website settings module and `options` storage
 - Admin should manage branding, contact information, social links, email/core settings, and order-related settings
-- Existing settings flows should be reviewed before rebuilding
+- Four Order Settings keys configure shared shipping: `shipping_base_weight_kg`, `shipping_base_charge`, `shipping_extra_weight_step_kg`, `shipping_extra_weight_charge`
+- Verify saved settings with actual Website/POS orders; wider branding/email/core-settings cleanup remains pending
 
 Open decisions:
 

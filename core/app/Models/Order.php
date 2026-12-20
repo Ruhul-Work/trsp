@@ -135,6 +135,39 @@ class Order extends Model
         $log->save();
     }
 
+    /**
+     * Recalculate payment_status from the order's active (not deleted) payments and save it.
+     * Uses the same rule as the POS order flow: paid when the payments cover the total,
+     * unpaid when nothing is paid, otherwise partial.
+     */
+    public function refreshPaymentStatus(): string
+    {
+        $paymentStatus = $this->calculatePaymentStatus();
+
+        $this->payment_status = $paymentStatus;
+        $this->save();
+
+        return $paymentStatus;
+    }
+
+    /**
+     * The payment status the order's active payments support, without saving it.
+     */
+    public function calculatePaymentStatus(): string
+    {
+        $paidAmount = (float) $this->transactions()->sum('amount');
+
+        if ($paidAmount >= (float) $this->total) {
+            return 'paid';
+        }
+
+        if ($paidAmount == 0) {
+            return 'unpaid';
+        }
+
+        return 'partial';
+    }
+
 
 
 

@@ -41,6 +41,7 @@ class OrderService
         $request->validate([
             'name'       => 'required',
             'phone'      => ['required', 'regex:/01[2-9]\d{8}$/'],
+            'division_id' => 'nullable|integer|exists:divisions,id',
             'city_id'    => 'required|integer|exists:cities,id',
             'upazila_id' => 'required|integer|exists:upazilas,id',
             'address'    => 'required',
@@ -259,8 +260,8 @@ class OrderService
             $this->createOrUpdateOrderShipping($order, $request);
             $this->saveOrderItems($order, $cartItems);
 
-            //customization trurned off this
-            //$this->saveStockInfo($order, $cartItems);
+            // Reduce stock now; bKash orders are on Hold and are skipped until payment succeeds.
+            $this->saveStockInfo($order, $cartItems);
 
             // Handle payment methods
             $paymentMethod = PaymentMethod::findOrFail($paymentMethodId);
@@ -275,6 +276,9 @@ class OrderService
                         'order'  => $order,
                     ];
                 case 2:
+                    // Remember that this bKash order came from the cart, so only its
+                    // successful callback clears the cart (direct orders keep the cart).
+                    session()->put('bkash_cart_order_id', $order->id);
                     return [
                         'status'  => 'redirect',
                         'route'   => 'create.bkash.payment',
@@ -403,6 +407,8 @@ class OrderService
 
             $this->createOrUpdateOrderShipping($order, $request);
             $this->saveOrderItems($order, $cartItems);
+            // Reduce stock now; bKash orders are on Hold and are skipped until payment succeeds.
+            $this->saveStockInfo($order, $cartItems);
 
             $paymentMethod = PaymentMethod::findOrFail($paymentMethodId);
             if ($paymentMethod->id === 1) {
@@ -469,26 +475,31 @@ class OrderService
     public function orderUpdate($request, $id)
     {
         $request->validate([
-            'name'    => 'required',
-            'phone'   => 'required',
-            'address' => 'required',
+            'name'          => 'required',
+            'phone'         => 'required',
+            'address'       => 'required',
+            'division_id'   => 'nullable|integer|exists:divisions,id',
+            'shipping_mode' => 'nullable|in:saved,auto,manual',
         ]);
 
         return DB::transaction(function () use ($request, $id) {
 
-            $cartItems = json_decode($request->input('cart_data'), true);
+            $cartItems = json_decode($request->input('cart_data'), true) ?: [];
 
             if (empty($cartItems)) {
                 session()->flash('message', 'আপনার কার্ট খালি.');
                 session()->flash('type', 'warning');
             }
 
+            $order = Order::findOrFail($id);
+
             $itemTotal      = $this->sanitizeInput($request->input('itemTotal'));
-            $shipping       = $this->sanitizeInput($request->input('shipping'));
+            $shipping       = $this->resolveEditShipping($order, $request, $cartItems);
             $packingCharge  = $this->sanitizeInput($request->input('packing_charge'));
             $couponDiscount = $this->sanitizeInput($request->input('coupon_discount'));
             $discount       = $this->sanitizeInput($request->input('discount'));
-            $total          = $this->sanitizeInput($request->input('total'));
+            // Same formula as a new POS order, so a server-side shipping amount is included in the total.
+            $total          = $itemTotal + $shipping + $packingCharge - $discount - $couponDiscount;
             $totalValue     = round($total);
             $adjustAmount   = $totalValue - $total;
 
@@ -496,7 +507,6 @@ class OrderService
 
             $totalProductQuantity = $this->calculateTotalProductQuantity($cartItems);
 
-            $order = Order::find($id);
             // $order->user_id = $user->id;
             $order->discount_amount = $discount;
             $order->coupon_discount = $couponDiscount;
@@ -522,6 +532,29 @@ class OrderService
 
             return redirect()->route('orders.show', $order->id);
         });
+    }
+
+    /**
+     * Shipping charge for a POS order edit, by the mode the edit screen sends:
+     * - saved:  keep the order's stored charge (products and quantities were not changed);
+     * - auto:   recalculate from the shipping settings, like a new POS order;
+     * - manual: use the amount the operator entered.
+     * Requests without a mode (an edit page opened before this change) keep the old behavior
+     * and use the submitted amount.
+     */
+    private function resolveEditShipping(Order $order, $request, array $cartItems): float
+    {
+        $shippingMode = $request->input('shipping_mode', 'manual');
+
+        if ($shippingMode === 'saved') {
+            return (float) $order->shipping_charge;
+        }
+
+        if ($shippingMode === 'auto') {
+            return (float) $this->shippingChargeService->calculateForItems($cartItems)['shipping_charge'];
+        }
+
+        return $this->sanitizeInput($request->input('shipping'));
     }
 
     private function updateCouponUsageAndStock($userId, $couponId, $couponDiscountAmount)
@@ -651,8 +684,12 @@ class OrderService
             $orderShipping->country_id = $city ? $city->country_id : null;
         }
 
-        if ($request->has('division_id')) {
+        if ($request->filled('division_id')) {
             $orderShipping->division_id = $request->division_id;
+        } else {
+            // POS sends only city/upazila; derive the division from the selected city.
+            $city                       = City::find($request->city_id);
+            $orderShipping->division_id = $city ? $city->division_id : $orderShipping->division_id;
         }
 
         $orderShipping->city_id = $request->city_id;
@@ -663,8 +700,11 @@ class OrderService
             $orderShipping->union_id = $request->union_id;
         }
         $orderShipping->address = $request->address;
-        if ($request->has('zip_code')) {
+        // POS forms send "zip"; other forms may send "zip_code".
+        if ($request->has('zip')) {
             $orderShipping->zip_code = $request->zip;
+        } elseif ($request->has('zip_code')) {
+            $orderShipping->zip_code = $request->zip_code;
         }
 
         $orderShipping->save();
@@ -774,19 +814,34 @@ class OrderService
         }
     }
 
+    /**
+     * Reduce stock for an existing order from its saved order items.
+     * Used when an order becomes a real order after creation: bKash payment
+     * success, spam-to-order conversion, or reactivating a cancelled/hold order.
+     * Safe to call again: existing stock rows are reverted before re-applying.
+     */
+    public function saveStockForOrder(Order $order): void
+    {
+        $items = $order->orderItems()
+            ->where('price', '>', 0) // gift rows are stored at price 0 and are recalculated below
+            ->get()
+            ->map(fn ($item) => [
+                'id'            => $item->product_id,
+                'quantity'      => $item->qty,
+                'current_price' => $item->price,
+            ])
+            ->all();
+
+        $this->saveStockInfo($order, $items);
+    }
+
     private function saveStockInfo($order, $cartItems)
     {
-
-        //customization
-        $paymentMethods = $order->paymentMethods->unique('name')->map(function ($paymentMethod) {
-            return $paymentMethod->name;
-        })->implode(' ');
-
-        //changed STOCK
-        if ((str_contains($paymentMethods, 'Cash On Delivery') || $paymentMethods == '') && $order->source == "website") {
+        // Cancelled (5) and Hold (8) orders do not hold stock. bKash orders stay on
+        // Hold until the payment succeeds; cancelling returns stock in OrderController.
+        if (in_array((int) $order->order_status_id, [5, 8], true)) {
             return;
         }
-        //customization end
 
         foreach ($cartItems as $item) {
 
@@ -1004,8 +1059,35 @@ class OrderService
             $existingPaymentDetails = Session::get('payment_details');
         }
 
-        // Iterate over payment details and save OrderTransaction instances
+        // Sync stored payments to the POS payment list. Payments loaded by the edit screen carry
+        // their row id; any non-gateway payment of this order missing from the list was removed
+        // by the operator and is soft-deleted. Gateway payments (payment_id set) are never removed here.
+        $listOrderId = Session::get('payment_details_order_id');
+
+        if ($listOrderId !== null && (int) $listOrderId !== (int) $order->id) {
+            // Another order's edit screen was opened in this session; refuse rather than mix payments.
+            throw new \RuntimeException('The payment list belongs to another order. Reload this order\'s edit page and save again.');
+        }
+
+        $keptIds = collect($existingPaymentDetails)
+            ->filter(fn ($payment) => ! empty($payment['id']) && (int) ($payment['order_id'] ?? 0) === (int) $order->id)
+            ->pluck('id')
+            ->all();
+
+        // Only an edit screen that loaded this order's payments may remove them.
+        if ($listOrderId !== null) {
+            $order->transactions()
+                ->whereNull('payment_id')
+                ->whereNotIn('id', $keptIds)
+                ->delete();
+        }
+
+        // Save only payments that are not stored yet
         foreach ($existingPaymentDetails as $paymentDetails) {
+
+            if (! empty($paymentDetails['id']) && in_array($paymentDetails['id'], $keptIds)) {
+                continue;
+            }
 
             $paymentMethodId   = $paymentDetails['payment_method_id'];
             $paymentMethodName = $paymentDetails['methodName'];
@@ -1032,7 +1114,7 @@ class OrderService
         $order->payment_status = $paymentStatus;
         $order->save();
 
-        // Clear the payment_details from the session
-        Session::forget('payment_details');
+        // Clear the payment list from the session
+        Session::forget(['payment_details', 'payment_details_order_id']);
     }
 }

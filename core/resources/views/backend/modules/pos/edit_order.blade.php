@@ -100,26 +100,35 @@
                                     <div class="col-12 col-sm-6">
                                         <div class="input-block">
                                             <label>Shipping</label>
-                                            <input type="text" class="form-control" id="cart_shipping"
-                                                   name="cart_shipping" value="{{$order->shipping_charge}}">
+                                            <div class="input-group">
+                                                <input type="text" class="form-control" id="cart_shipping"
+                                                       name="cart_shipping" value="{{$order->shipping_charge}}">
+                                                <button class="btn btn-light" type="button" id="reset-auto-shipping"
+                                                        title="Recalculate weight-based shipping">
+                                                    <i class="ri-refresh-line"></i> Auto
+                                                </button>
+                                            </div>
+                                            <small id="pos-shipping-hint" class="text-muted d-block mt-1">
+                                                Saved shipping is kept. It is recalculated when products or quantities change.
+                                            </small>
                                         </div>
                                     </div>
                                     <div class="col-12 col-sm-6">
                                         <div class="input-block">
                                             <label>Discount</label>
                                             <input type="text" class="form-control" id="cart_discount"
-                                                   name="cart_discount" value="{{$order->discount}}">
+                                                   name="cart_discount" value="{{$order->discount_amount}}">
                                         </div>
                                     </div>
                                     <div class="col-12 col-sm-6">
                                         <div class="input-block">
                                             <label>Apply Coupon</label>
                                             <input type="hidden" name="coupon_discount" id="coupon_discount"
-                                                   value="{{$order->coupon_amount}}">
+                                                   value="{{$order->coupon_discount}}">
                                             <select name="coupon_code" id="coupon_code" class="form-control">
                                                 <option value="">Select Coupon</option>
                                                 @foreach($coupons as $coupon)
-                                                    <option value="{{ $coupon->code }}" {{ $coupon->code == $order->coupon_code ? 'selected' : '' }}>
+                                                    <option value="{{ $coupon->code }}" {{ $coupon->id == $order->coupon_id ? 'selected' : '' }}>
                                                         {{ $coupon->code }}
                                                     </option>
                                                 @endforeach
@@ -171,10 +180,14 @@
                                         <td class="text-end totalAmount">0.00</td> 
                                     </tr>
 
+                                    {{-- Editable payments are listed under "Make Payment"; only fixed gateway payments are shown here. --}}
+                                    @php($gatewayPaid = $order->transactions->whereNotNull('payment_id')->sum('amount'))
+                                    @if($gatewayPaid > 0)
                                      <tr>
-                                        <td>Paid</td>
-                                        <td class="text-end">{{formatPrice($order->transactions->sum('amount'))}}</td> 
+                                        <td>Paid (bKash gateway)</td>
+                                        <td class="text-end">{{formatPrice($gatewayPaid)}}</td>
                                     </tr>
+                                    @endif
                                     
                                     <!--  <tr>-->
                                     <!--    <td class="danger">Due</td>-->
@@ -224,6 +237,7 @@
                                         <input type="hidden" name="cart_data" id="cart_data">
                                         <input type="hidden" name="itemTotal" id="itemTotal">
                                         <input type="hidden" name="shipping" id="shipping">
+                                        <input type="hidden" name="shipping_mode" id="shippingMode" value="saved">
                                         <input type="hidden" name="packing_charge" id="packingCharge">
                                         <input type="hidden" name="discount" id="discount">
 
@@ -288,11 +302,10 @@
                                                               required=""> {{$order->shipping->address}}</textarea>
                                                 </div>
                                             </div>
-                                            <div class="col-md-4">
+                                            <div class="col-md-6">
                                                 <div class="form-group">
                                                     <label for="country">Country</label>
-                                                    <select class="form-control" id="country_id" name="country_id"
-                                                            onchange="GetCities()">
+                                                    <select class="form-control" id="country_id" name="country_id">
                                                         <option value="">Select Country</option>
                                                         @foreach ($countries as $key => $co)
                                                             <option value="{{ $co->id }}" {{ $co->id == $order->shipping->country_id ? 'selected' : '' }}>{{ $co->name }}
@@ -301,26 +314,34 @@
                                                     </select>
                                                 </div>
                                             </div>
-                                            <div class="col-md-4">
+                                            <div class="col-md-6">
                                                 <div class="form-group">
-                                                    <label for="city">City: * <span class="refresh"
-                                                                                    title="Refresh City"> <i
-                                                                class=" text-danger ri-restart-line"></i>
-                                                        </span> </label>
-                                                    <select class="form-control select2" id="city_id"
-                                                            name="city_id" onchange="GetUpazilas()">
-                                                            <option value="{{$order->shipping->city_id}} ">{{$order->shipping->city->name}}</option>
-
+                                                    <label for="division_id">Division:</label>
+                                                    <select class="form-control" id="division_id" name="division_id" disabled>
+                                                        <option value="">Select Division</option>
+                                                        @foreach ($divisions as $division)
+                                                            <option value="{{ $division->id }}">{{ $division->name }}</option>
+                                                        @endforeach
                                                     </select>
                                                 </div>
                                             </div>
-                                            <div class="col-md-4">
+                                            <div class="col-md-6">
+                                                <div class="form-group">
+                                                    <label for="city">District/City: * <span class="refresh"
+                                                                                    title="Refresh District"> <i
+                                                                class=" text-danger ri-restart-line"></i>
+                                                        </span> </label>
+                                                    {{-- The saved option keeps the value until the address script reloads the list. --}}
+                                                    <select class="form-control select2" id="city_id" name="city_id">
+                                                        <option value="{{ $order->shipping->city_id }}">{{ optional($order->shipping->city)->name }}</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                            <div class="col-md-6">
                                                 <div class="form-group">
                                                     <label for="city">Thana/Upazila: *</label>
-                                                    <select class="form-control select2" id="upazila_id"
-                                                            name="upazila_id">
-                                                        <option value="{{$order->shipping->upazila_id}} ">{{$order->shipping->upazila->name}}</option>
-
+                                                    <select class="form-control select2" id="upazila_id" name="upazila_id">
+                                                        <option value="{{ $order->shipping->upazila_id }}">{{ optional($order->shipping->upazila)->name }}</option>
                                                     </select>
                                                 </div>
                                             </div>
@@ -335,7 +356,7 @@
                                                 <div class="form-group">
                                                     <label>Post Code: </label>
                                                     <input id="zip" type="text" class="form-control"
-                                                           name="zip" value="{{$order->zip}}">
+                                                           name="zip" value="{{ optional($order->shipping)->zip_code }}">
                                                 </div>
                                             </div>
 
@@ -619,6 +640,8 @@
         });
 
 
+        @include('backend.modules.pos.partials.payment_list_script')
+
         function removeBTN(index){
 
             $.ajax({
@@ -654,34 +677,12 @@
             //     $("#payment_method_id").val(paymentId).trigger("change");
             // });
 
-            // payment saving form using modal
+            // payment saving form using modal. The list holds this order's own payments, so it may
+            // total at most the order total minus fixed bKash gateway payments (which are not in the list).
             $('#orderPaymentMethod').on('submit', function(event) {
                 event.preventDefault();
-                var form_data = $(this).serialize();
-                $.ajax({
-                    type: 'POST',
-                    url: '{{ route('pos.method.store') }}',
-                    data: form_data,
-                    success: function(response) {
-
-                        Swal.fire({
-                            icon: 'success',
-                            title: 'Success',
-                            text: response.success
-                        });
-                        $('.summary').html(response.html);
-
-                        $('#payment').modal('toggle');
-
-                    },
-                    error: function(xhr, status, error) {
-                        Swal.fire({
-                            icon: 'error',
-                            title: 'Error',
-                            text: xhr.responseJSON.errors ? Object.values(xhr.responseJSON.errors)[0][0] : 'An error occurred while submitting the form. Please try again.'
-                        });
-                    }
-                });
+                var gatewayPaid = Number(@json((float) $order->transactions->whereNotNull('payment_id')->sum('amount'))) || 0;
+                AddPaymentToList($(this), Math.max(ReadPageAmount('.totalAmount') - gatewayPaid, 0));
             });
         });
 
@@ -711,6 +712,7 @@
             $('#cart_data').val(cartData);
             $('#itemTotal').val(itemTotal);
             $('#shipping').val(shipping);
+            $('#shippingMode').val(posShippingMode);
             $('#packingCharge').val(packing);
             $('#discount').val(discount);
             $('#couponCode').val(couponCode);
@@ -901,11 +903,8 @@
             $('.itemTotal').text(formatPrice(total));
             $('.count-cart').text(uniqueProductCount);
 
-            var v=getCartTotalWeight(60,cart);
-            $('#cart_shipping').val(v);
-
-
-            calculateCartTotal();
+            // Keeps the saved shipping until products or quantities change, then recalculates.
+            refreshPosShipping();
         }
 
 
@@ -1320,20 +1319,7 @@ function formatPrice(price) {
                             $("#address").val(response.address);
 
 
-                            $('#country_id').off('change').val(response.country_id).trigger("change").on('change', function(event) {
-                                event.preventDefault();
-                            });
-
-
-                            setTimeout(function() {
-                                $('#city_id').off('change').val(response.city_id).trigger("change").on('change', function(event) {
-                                    event.preventDefault();
-                                });
-                            }, 1000);
-
-                            setTimeout(function() {
-                                $('#upazila_id').val(response.upazila_id).trigger("change");
-                            }, 1300);
+                            FillAddress(response);
 
                             $("#zip").val(response.zip);
 
@@ -1444,98 +1430,115 @@ function formatPrice(price) {
         }
         productList();
 
-        function GetCities() {
-            var countryId = $('#country_id').val();
-            if (countryId) {
-                $.ajax({
-                    url: '{{ route('places.cities') }}',
-                    type: 'POST',
-                    data: {
-                        _token: '{{ csrf_token() }}',
-                        country_id: countryId
-                    },
-                    success: function(data) {
-                        //$('#city_id').html(null);
-                        $.each(data, function(index, city) {
-                            $('#city_id').append($('<option>', {
-                                value: city.id,
-                                text: city.name
-                            }));
-                        });
-                        GetUpazilas();  // Fetch Upazilas after populating cities
-                    },
-                    error: function(xhr, status, error) {
-                        console.error('Error fetching cities:', error);
-                    }
-                });
-            }
-        }
+        @include('backend.modules.pos.partials.address_script')
 
-        function GetUpazilas() {
-            var cityId = $('#city_id').val();
-            if (cityId) {
-                $.ajax({
-                    url: '{{ route('places.upazilas') }}',
-                    type: 'POST',
-                    data: {
-                        _token: '{{ csrf_token() }}',
-                        city_id: cityId
-                    },
-                    success: function(data) {
-                        //$('#upazila_id').html(null);
-                        $.each(data, function(index, upazila) {
-                            $('#upazila_id').append($('<option>', {
-                                value: upazila.id,
-                                text: upazila.name
-                            }));
-                        });
-                    },
-                    error: function(xhr, status, error) {
-                        console.error('Error fetching upazilas:', error);
-                    }
-                });
-            }
-        }
-
-
-        $('.refresh').on('click', function(e) {
-            GetCities();
+        // Start from the order's saved address.
+        FillAddress({
+            country_id: @json(optional($order->shipping)->country_id),
+            division_id: @json(optional($order->shipping)->division_id ?: optional(optional($order->shipping)->city)->division_id),
+            city_id: @json(optional($order->shipping)->city_id),
+            upazila_id: @json(optional($order->shipping)->upazila_id)
         });
 
+        // Shipping on the edit screen:
+        // - "saved": keep the order's saved charge while its products and quantities are unchanged.
+        // - "auto": recalculate from the shipping settings, the same way as a new POS order.
+        // - "manual": the operator typed an amount.
+        // OrderService::orderUpdate() applies the same rule when the order is saved.
+        const savedShippingCharge = Number(@json((float) $order->shipping_charge)) || 0;
+        let posShippingMode = 'saved';
+        let posShippingRequest = null;
+        let savedCartKey = null;
 
-        function getCartTotalWeight(baseCharge = 60, cart = []) {
-            
-            var paid='{{$order->payment_status}}';
-            if(paid=='paid'){
-                return 0;
-            }
-            // Initialize total weight
-            let totalWeight = 0;
-
-            // Iterate over the cart items
-            cart.forEach((item, index) => {
-                const weight = item.product_weight || 0; // Default to 0 if product_weight is undefined
-                totalWeight += weight * item.quantity; // Multiply weight by quantity
-            });
-
-            // Add 10% for packaging weight
-            //totalWeight += totalWeight * 0.1;
-
-            const weightInKg = Math.ceil(totalWeight / 1000); // Convert grams to kilograms, round up
-            const extraChargePerKg = 20;
-
-            // Calculate total charge
-            if (weightInKg <= 1) {
-                return baseCharge; // Base charge for up to 1 kg
-            }
-
-            // Charge for additional kilograms
-            const additionalCharge = (weightInKg - 1) * extraChargePerKg;
-            return baseCharge + additionalCharge;
+        // Products and quantities only, so a price or coupon change does not count as an item change.
+        function getPosCartKey() {
+            return cart.map(function(item) {
+                return item.id + ':' + item.quantity;
+            }).sort().join(',');
         }
-        
-        document.addEventListener("DOMContentLoaded", function() {
-            GetCities();
+
+        function setPosShippingMode(mode) {
+            posShippingMode = mode;
+            $('#shippingMode').val(mode);
+            $('#reset-auto-shipping').prop('disabled', mode === 'auto');
+
+            if (mode !== 'auto' && posShippingRequest) {
+                posShippingRequest.abort();
+                posShippingRequest = null;
+            }
+
+            if (mode === 'saved') {
+                $('#pos-shipping-hint').text('Saved shipping is kept. It is recalculated when products or quantities change.');
+            } else if (mode === 'manual') {
+                $('#pos-shipping-hint').text('Manual shipping override is active. Enter 0 when no shipping is required.');
+            }
+        }
+
+        function refreshPosShipping() {
+            const cartKey = getPosCartKey();
+
+            // The cart as loaded from the order is the reference for "unchanged".
+            if (savedCartKey === null) {
+                savedCartKey = cartKey;
+            }
+
+            if (posShippingMode === 'manual') {
+                calculateCartTotal();
+                return;
+            }
+
+            if (posShippingMode === 'saved') {
+                if (cartKey === savedCartKey) {
+                    $('#cart_shipping').val(savedShippingCharge);
+                    calculateCartTotal();
+                    return;
+                }
+
+                // Products or quantities changed, so the saved charge may no longer fit.
+                setPosShippingMode('auto');
+            }
+
+            if (!Array.isArray(cart) || cart.length === 0) {
+                $('#cart_shipping').val(0);
+                $('#pos-shipping-hint').text('Shipping is calculated from total weight.');
+                calculateCartTotal();
+                return;
+            }
+
+            if (posShippingRequest) {
+                posShippingRequest.abort();
+            }
+
+            $('#pos-shipping-hint').text('Calculating weight-based shipping...');
+            posShippingRequest = $.ajax({
+                url: '{{ route('pos.shipping.summary') }}',
+                type: 'POST',
+                data: {
+                    _token: '{{ csrf_token() }}',
+                    cart: cart,
+                },
+            }).done(function(summary) {
+                $('#cart_shipping').val(Number(summary.shipping_charge) || 0);
+                $('#pos-shipping-hint').text('Weight-based shipping calculated.');
+                calculateCartTotal();
+            }).fail(function(xhr, status) {
+                if (status !== 'abort') {
+                    $('#pos-shipping-hint').text('Automatic shipping could not be calculated. Enter an amount manually.');
+                    toastr.error('Automatic shipping calculation failed. You can enter shipping manually.');
+                }
+            }).always(function() {
+                posShippingRequest = null;
+            });
+        }
+
+        $('#cart_shipping').on('input', function() {
+            setPosShippingMode('manual');
+            calculateCartTotal();
+        });
+
+        $('#reset-auto-shipping').on('click', function() {
+            setPosShippingMode('auto');
+            refreshPosShipping();
         });
         
 

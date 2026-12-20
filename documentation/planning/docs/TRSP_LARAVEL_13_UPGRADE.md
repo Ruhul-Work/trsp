@@ -4,6 +4,8 @@ Date: 2026-12-17
 
 Status: dependencies and application compatibility changes implemented. Automated checks passed; full business-flow QA is still required before production deployment.
 
+Follow-up reconciled 2026-12-19: the user confirmed login works and the visible warning is gone; other manual tests are ongoing and are not recorded as a complete pass. The subsequent log review found one default-`forge` database authentication error in a web request; database access and home/login requests succeeded during that review without a new log entry. Its original trigger was not established. Verification counts below remain the 2026-12-17 results, not a fresh test run today. Resume using [the roadmap](TRSP_ROADMAP.md).
+
 ## Runtime and packages
 
 | Component | Before | Installed |

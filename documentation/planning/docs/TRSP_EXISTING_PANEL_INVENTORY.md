@@ -4,7 +4,23 @@ This file tracks what appears to already exist inside the current panel so futur
 
 This is a working inventory, not a final decision document. Update it whenever a route, controller, model, or view is confirmed to exist or is later found to be unused.
 
-Snapshot date: 2026-08-25
+Original snapshot date: 2026-08-25. Latest implementation reconciliation: 2026-12-19.
+
+## Additions Since The Original Snapshot
+
+The table below updates the historical inventory without claiming full regression verification. Code presence was checked against the current routes/models/services; dated user feedback and QA results remain in the work log.
+
+| Area | Current evidence | Verification boundary |
+| --- | --- | --- |
+| Child category / academic class / subject | CRUD routes, Product child-category/class relations, Subject academic-class relation and form validation | Implemented; real-data product/bundle QA remains |
+| Editions | Edition CRUD, linking routes/models and frontend `newerEditionProducts` | Newer-edition cards user-confirmed 2026-09-01; broader regression QA pending |
+| Order sources | `Order::orderSource()`, `Order::fromSource()`, Website/POS assignments and list filter | Source schema verified 2026-09-02; saved-order/filter/report QA pending |
+| Direct product orders | Product-detail form/payment data and `OrderService::storeDirectProductOrder()` | Implemented; full cart-isolation/payment/order QA pending |
+| Spam orders | Quarantine models/service, backend review/conversion and Website COD integration | Phase 1 user-reviewed 2026-09-13; post-upgrade checks remain |
+| Weight-based shipping | Shared service, Order Settings keys, Website/direct/POS Add Sale integration | POS automatic shipping user-confirmed 2026-09-14; manual overrides/order persistence and legacy edit review remain |
+| Laravel compatibility | Laravel 13/PHP >= 8.3 manifest and upgraded dependencies | 2026-12-17: 18 tests / 42 assertions on PHP 8.3 and 8.4; login/warning resolution later user-confirmed; full MySQL QA pending |
+
+The legacy inventory below remains useful for module discovery. The feature table is reconciled with the newer implementation evidence above; scope decisions and verification boundaries remain separate.
 
 ## How To Use
 
@@ -47,18 +63,18 @@ The following areas have clear signs of already existing code in routes, control
 | Legal content pages | Frontend `terms_conditions` and `privacy_policy` views | Modify | Public pages exist; admin editing flow still needs confirmation |
 | Firewall/security panel | Firewall model/views/sidebar link | Decide later | Keep only if still used operationally |
 
-## Not Yet Confirmed In Active Module Flow
+## TRSP Feature Implementation Status
 
-These items are part of the TRSP plan, but active panel support was not clearly confirmed from the quick inventory and should be treated as planned work until verified module-by-module.
+This table distinguishes implemented TRSP flows from modules whose workflow still needs confirmation. Schema preparation alone does not mean an active end-to-end module exists.
 
 | Module / Idea | Current Read | Notes |
 | --- | --- | --- |
-| Child category as a separate managed layer | Partial | Product taxonomy needs deeper route/model check |
-| Academic class taxonomy | Not confirmed | Planned values like `8`, `SSC`, `HSC` should be documented first |
-| Book edition system | Not confirmed | Linking editions still needs design and storage decision |
-| Order source separation for website, POS, Knowledge Drive website/app, Kids | Partial | Current order flow exists, but source logic still needs TRSP-specific implementation |
-| Landing page direct order form flow | Not confirmed | Product/order reuse path still needs confirmation |
-| Spam order isolation | Not confirmed | Separate spam storage/workflow needs design |
+| Child category as a separate managed layer | Implemented; QA pending | CRUD and product/bundle form wiring present |
+| Academic class taxonomy | Implemented; QA pending | Class CRUD, subject mapping and product selection/validation present |
+| Book edition system | Implemented; cards user-confirmed | CRUD/linking/newer-edition navigation present; broader regression QA pending |
+| Order source separation for website, POS, Knowledge Drive website/app, Kids | Website/POS implemented | Six-source master verified; external intake and source reports remain pending |
+| Landing page direct order form flow | Implemented; QA pending | Shared product detail/order flow with cart isolation, shipping and COD screening |
+| Spam order isolation | Phase 1 user-reviewed | Four-table Website COD quarantine/review/conversion; post-upgrade QA and later enhancements remain |
 | Representative module | Not confirmed | Planned but active module not yet found |
 | Specimen module | Not confirmed | Planned but active module not yet found |
 | Daily quiz module | Not confirmed | Planned but active module not yet found |

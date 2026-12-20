@@ -2,6 +2,12 @@
 
 Use this file before changing any broad module. The goal is to make sure a module change is checked against related modules before implementation.
 
+## Current Dependency Checkpoint - 2026-12-19
+
+The current implementation links Website checkout, direct product orders and POS Add Sale through the shared order/shipping services. Regression QA must check shipping/settings and product weights together with source IDs, totals, payments/transactions, stock, invoices and reports. Website COD spam screening also applies to direct orders; quarantined records must remain outside normal order/stock/report flows until conversion.
+
+POS order edits retain legacy behavior and require a separate paid-order review before migration. Laravel 13 compatibility checks passed within the recorded automated scope; this does not replace full MySQL order-flow or sandbox integration QA. See [resume checklist](TRSP_ROADMAP.md).
+
 ## How To Use
 
 When a module changes:

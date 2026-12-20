@@ -108,7 +108,7 @@
                                                                             <td>{{$transaction->user->name }}</td>
                                                                             <td class="action-table-data">
                                                                                 <div class="edit-delete-action">
-                                                                                    <a class="confirm-text p-2 delete-btn" href="{{ route('orders.transactions.destroy', encrypt($transaction->id)) }}">
+                                                                                    <a class="confirm-text p-2 transaction-delete-btn" href="{{ route('orders.transactions.destroy', encrypt($transaction->id)) }}">
                                                                                         <i data-feather="trash-2" class="feather-trash-2"></i>
                                                                                     </a>
                                                                                 </div>
@@ -153,6 +153,9 @@
 
 
 
+                                                        <p class="text-warning fw-semibold mb-2">
+                                                            New payments below are not saved until you click "Save Order Payment".
+                                                        </p>
                                                         <div class="summary">
                                                             @include('backend.modules.pos.payment_summary')
                                                         </div>
@@ -232,6 +235,7 @@
 @endsection
 @section('script')
         <script>
+            @include('backend.modules.pos.partials.payment_list_script')
 
             function removeBTN(index){
 
@@ -267,34 +271,11 @@
                     $("#payment_method_id").val(paymentId).trigger("change");
                 });
 
-                // payment saving form using modal
+                // payment saving form using modal; new payments may total at most what is still due
                 $('#orderPaymentMethod').on('submit', function(event) {
                     event.preventDefault();
-                    var form_data = $(this).serialize();
-                    $.ajax({
-                        type: 'POST',
-                        url: '{{ route('pos.method.store') }}',
-                        data: form_data,
-                        success: function(response) {
-
-                            Swal.fire({
-                                icon: 'success',
-                                title: 'Success',
-                                text: response.success
-                            });
-                            $('.summary').html(response.html);
-
-                            $('#payment').modal('toggle');
-
-                        },
-                        error: function(xhr, status, error) {
-                            Swal.fire({
-                                icon: 'error',
-                                title: 'Error',
-                                text: xhr.responseJSON.errors ? Object.values(xhr.responseJSON.errors)[0][0] : 'An error occurred while submitting the form. Please try again.'
-                            });
-                        }
-                    });
+                    var amountDue = Number(@json(max((float) $order->total - (float) $order->transactions->sum('amount'), 0))) || 0;
+                    AddPaymentToList($(this), amountDue);
                 });
 
 
@@ -329,7 +310,8 @@
                     });
                 });
 
-                $(document).on("click", '.delete-btn', function(e) {
+                // Own class: the global ".delete-btn" handler sends GET, but this route accepts POST only.
+                $(document).on("click", '.transaction-delete-btn', function(e) {
                     e.preventDefault();
                     var href = $(this).attr('href');
                     Swal.fire({

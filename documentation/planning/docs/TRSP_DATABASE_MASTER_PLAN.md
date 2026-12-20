@@ -6,6 +6,27 @@ This document is for database planning, not final SQL. The current panel already
 
 Snapshot date: 2026-08-26
 
+## Implementation Reconciliation - 2026-12-19
+
+The original `Add Now` list and column drafts describe schema planning, not a command to recreate tables. No live database/schema audit or migration is performed by this documentation update.
+
+- `child_categories`, `academic_classes`, class/subject and product taxonomy mappings have migration/SQL artifacts and application wiring. Verify the target environment before applying any pending schema change.
+- `editions`, `products.edition_id`, `product_edition_groups` and `product_edition_group_products` back the implemented edition flow; frontend cards were user-confirmed on 2026-09-01.
+- The six `order_sources` rows, `orders.order_source_id`, indexes and foreign key were verified on 2026-09-02. Website/POS assignment and order-list filtering are wired; do not rerun initial FK creation blindly or overwrite legacy `orders.source` values.
+- Four spam tables back the Phase 1 workflow user-reviewed on 2026-09-13. Post-upgrade quarantine/conversion QA is still pending.
+- `orders_items.child_category_id` snapshot writing is implemented; verify a newly saved order. Historical orders are not automatically backfilled.
+- Direct product orders reuse normal order storage and the separate spam queue. `product_landing_pages` is not needed for the current shared detail form; `product_landing_orders` is not part of the current phase.
+- Shared shipping reuses four keys in `options`; the shipping implementation required no new table.
+- Later module foundation migrations/SQL do not establish that the full Representative, Specimen, Quiz, Information Collection, Career, Portfolio or Cover Answer workflow is implemented.
+- Laravel 13 upgrade did not run migrations/reset against the configured application database. The limited SQLite fixtures are not a complete fresh-install migration test; known legacy migration limitations are recorded in [the upgrade report](TRSP_LARAVEL_13_UPGRADE.md).
+
+## Storage Engine - 2026-12-20
+
+- Decision (user confirmed 2026-12-20): every table uses InnoDB. 49 of 110 tables in the local `royal` database were MyISAM, including `order_transactions`, `orders_items`, `order_logs`, `stocks`, `options`, `permissions` and the purchase and return tables. MyISAM ignores transactions, so `DB::transaction()` could not roll back payments, order items, stock rows or logs.
+- Conversion file: `core/database/sql/2026_12_20_trsp_convert_myisam_to_innodb.sql`. It only changes the engine; columns, data and indexes stay the same.
+- Live database: take a backup first and run the file's check queries (MyISAM list, zero dates). `ALTER TABLE ... ENGINE=InnoDB` copies each table and locks it while it runs, so run it at a quiet time.
+- New tables must be created with `ENGINE=InnoDB`.
+
 ## Working Rule
 
 - Existing working tables stay in use unless a real project need forces a structural change.
@@ -70,27 +91,27 @@ These are the most likely legacy tables to receive direct changes while TRSP gro
 | `pages` | Current structure is too thin for richer publication/answer content | Extend or add supporting tables |
 | `options` | Existing settings base may need better grouping for TRSP | Reuse, avoid unnecessary rebuild |
 
-## New Tables To Add In The First Foundation Pass
+## Foundation And Planned Table Status
 
-These tables are the best candidates to define early so later module work can move faster.
+`Integrated` means schema artifacts and application wiring are present; it is not a fresh audit of the target database. `Add Now` remains a planning priority for later foundations, not evidence that the corresponding module is implemented. Check the reconciliation above before running SQL.
 
 | Module Area | Table | Status | Main Purpose | Main Relation Notes |
 | --- | --- | --- | --- | --- |
-| Product taxonomy | `child_categories` | Add Now | Third taxonomy layer under subcategory | Link to `categories` and `subcategories` |
-| Product taxonomy | `academic_classes` | Add Now | Store academic class values like `8`, `SSC`, `HSC` | Independent master table |
-| Product taxonomy | `class_subject` | Add Now | Map subjects to one or more academic classes | Pivot between `subjects` and `academic_classes` |
-| Product taxonomy | `product_child_category` | Add Now | Connect products to child categories if products remain multi-relational | Pivot to `products` and `child_categories` |
-| Product taxonomy | `product_class` | Add Now | Connect products to academic classes for class-wise catalog and subject filtering | Pivot to `products` and `academic_classes` |
-| Edition system | `editions` | Add Now | Standardize edition labels for product forms, filtering, and reporting | Referenced by `products.edition_id` |
-| Edition system | `product_edition_groups` | Add Now | Keep manually linked edition families together from backend | Can optionally store the selected main product |
-| Edition system | `product_edition_group_products` | Add Now | Store each related product inside an edition group with order | Links products to group with `sort_order` |
+| Product taxonomy | `child_categories` | Integrated; QA pending | Third taxonomy layer under subcategory | Link to `categories` and `subcategories` |
+| Product taxonomy | `academic_classes` | Integrated; QA pending | Store academic class values like `8`, `SSC`, `HSC` | Independent master table |
+| Product taxonomy | `class_subject` | Integrated; QA pending | Map subjects to one or more academic classes | Pivot between `subjects` and `academic_classes` |
+| Product taxonomy | `product_child_category` | Integrated; QA pending | Connect products to child categories | Pivot to `products` and `child_categories` |
+| Product taxonomy | `product_class` | Integrated; QA pending | Connect products to academic classes for class-wise catalog and subject filtering | Pivot to `products` and `academic_classes` |
+| Edition system | `editions` | Integrated; cards user-confirmed | Standardize edition labels for product forms, filtering, and reporting | Referenced by `products.edition_id` |
+| Edition system | `product_edition_groups` | Integrated; broader QA pending | Keep manually linked edition families together from backend | Can optionally store the selected main product |
+| Edition system | `product_edition_group_products` | Integrated; cards user-confirmed | Store each related product inside an edition group with order | Links products to group with `sort_order` |
 | Landing pages | `product_landing_pages` | Optional | Store landing page content/settings per product | Keep in plan; create only if product detail/order page needs landing-only content beyond existing product fields |
-| Landing pages | `product_landing_orders` | Provisional | Separate flow if landing orders should not fully match standard checkout | Relates to `products`, maybe `orders` |
+| Landing pages | `product_landing_orders` | Deferred / not used in current phase | Current direct orders reuse regular order storage and spam quarantine | Reconsider only after an explicit requirement change |
 | Order source | `order_sources` | Active | Standardize TRSP Website, POS, App, Knowledge Drive, and Kids sources | Referenced by `orders.order_source_id`; legacy `orders.source` remains during transition |
-| Order spam | `spam_orders` | In Progress | Separate review queue for suspicious order submissions | References source and converted normal order where safe; legacy user/payment relations remain indexed |
-| Order spam | `spam_order_items` | In Progress | Product, edition, taxonomy, quantity, and price snapshots | Belongs to `spam_orders` with cascade delete |
-| Order spam | `spam_order_shippings` | In Progress | Customer and delivery snapshot plus normalized phone | One-to-one with `spam_orders` with cascade delete |
-| Order spam | `spam_order_logs` | In Progress | Automated detection and admin review/conversion history | Belongs to `spam_orders` with cascade delete |
+| Order spam | `spam_orders` | Phase 1 user-reviewed; regression QA pending | Separate review queue for suspicious order submissions | References source and converted normal order where safe; legacy user/payment relations remain indexed |
+| Order spam | `spam_order_items` | Phase 1 user-reviewed; regression QA pending | Product, edition, taxonomy, quantity, and price snapshots | Belongs to `spam_orders` with cascade delete |
+| Order spam | `spam_order_shippings` | Phase 1 user-reviewed; regression QA pending | Customer and delivery snapshot plus normalized phone | One-to-one with `spam_orders` with cascade delete |
+| Order spam | `spam_order_logs` | Phase 1 user-reviewed; regression QA pending | Automated detection and admin review/conversion history | Belongs to `spam_orders` with cascade delete |
 | Representative | `representatives` | Provisional | Representative profile and account linkage | Link to `users` if reused as auth user |
 | Representative | `representative_areas` | Provisional | Area/zone assignment for representatives | Link to `representatives` and geography tables |
 | Specimen | `specimen_requests` | Provisional | Request/approval/delivery tracking | Link to products, representative, user |

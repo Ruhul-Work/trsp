@@ -7,6 +7,12 @@ Runtime baseline (2026-12-17): Laravel 13, PHP >= 8.3. The installed dependency 
 
 This document is the living project plan. It is not final. Update it whenever module decisions, feature requirements, or business rules change.
 
+## Current Checkpoint - 2026-12-19
+
+Laravel 13 compatibility is implemented and login/warning resolution is user-confirmed. Product taxonomy/class-subject wiring, edition CRUD/linking, Website/POS source IDs, inline direct orders, spam Phase 1 and shared weight-based shipping are implemented with different levels of verification. Full post-upgrade MySQL order-flow QA remains the current focus; POS order-edit shipping remains legacy behavior.
+
+Use [requirements](TRSP_MODULE_REQUIREMENTS.md) for confirmed behavior, [roadmap](TRSP_ROADMAP.md) for the resume checklist and [work log](../TRSP_WORK_LOG.md) for dated evidence. Historical automated results are not a claim that today's manual QA is complete.
+
 ## Planning Principle
 
 - Keep all project decisions inside `documentation/planning/`.
@@ -29,7 +35,7 @@ This document is the living project plan. It is not final. Update it whenever mo
 | `documentation/planning/docs/TRSP_DATABASE_MASTER_PLAN.md` | Master list of reusable, adjustable, and new database tables |
 | `documentation/planning/TRSP_MODULE_DECISIONS.md` | Keep/modify/remove/later decision board for existing and planned modules |
 | `documentation/planning/TRSP_FEATURE_BACKLOG.md` | Feature-level queue and priority list |
-| `documentation/planning/TRSP_WORK_LOG.md` | History of decisions and completed documentation/planning/development steps |
+| `documentation/planning/TRSP_WORK_LOG.md` | History of decisions and completed planning/development steps |
 
 ## Current Project Direction
 
@@ -37,18 +43,18 @@ TRSP will be an ecommerce platform for scientific publications. The system shoul
 
 The project is not starting from zero. Some ecommerce/admin modules already exist in the panel and should be tracked as reusable or modifiable assets before broad rebuilding starts.
 
-## Initial Module List
+## Current Module Snapshot
 
-| No. | Module | Initial Status | Codebase Signal | Notes |
-| --- | --- | --- | --- |
-| 1 | Product Management | Draft | Exists partially | Category, subcategory, child category, class, subject, author, publisher, publication fields |
-| 2 | Order Management | Draft | Exists partially | Orders can come from website, POS, Knowledge Drive website, Knowledge Drive app, and Kids |
-| 3 | Product Landing Page | Draft | Not confirmed | Full details with direct order form on the same page |
-| 4 | Book Edition System | Draft | Not confirmed | Editions like 2026 and older editions should be linked |
+| No. | Module | Current Status | Codebase Signal | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | Product Management | In Progress | Taxonomy/class-subject wiring implemented | Real-data product QA, remaining filters and publication metadata decisions pending |
+| 2 | Order Management | In Progress | Website/POS source IDs and source filtering implemented | Six source names confirmed; external intake and full order QA pending |
+| 3 | Product Landing Page | In Progress | Inline direct ordering implemented | Reuses product detail and regular order flow without modifying the visitor's cart; full QA pending |
+| 4 | Book Edition System | In Progress | CRUD, linking and newer-edition cards implemented | Cards user-confirmed; broader post-upgrade regression QA pending |
 | 5 | Report Module | Draft | Exists partially | All required business reports |
 | 6 | Blog Management | Draft | Exists partially | Content/news/article management |
-| 7 | Order Spam Management | Draft | Not confirmed | Spam orders should not enter main order list |
-| 8 | POS System | Draft | Exists | POS inside the application |
+| 7 | Order Spam Management | In Progress | Phase 1 user-reviewed | Website COD quarantine/review/conversion; post-upgrade QA and later enhancements remain |
+| 8 | POS System | In Progress | Add Sale automatic shipping user-confirmed | Manual override/order-save QA pending; existing order-edit behavior remains legacy |
 | 9 | Representative Module | Draft | Not confirmed | Representative workflow to be defined |
 | 10 | Specimen Module | Draft | Not confirmed | Specimen workflow to be defined |
 | 11 | Daily Quiz Module | Draft | Not confirmed | Daily quiz feature with quiz categories |
@@ -56,7 +62,7 @@ The project is not starting from zero. Some ecommerce/admin modules already exis
 | 13 | Portfolio Management | Draft | Not confirmed | Portfolio content/module to be defined |
 | 14 | Courier Management | Draft | Exists | Courier setup and order delivery relationship |
 | 15 | Cover Answer System | Draft | Not confirmed | Cover question and QR to answer page |
-| 16 | Website Setting | Draft | Exists | Website identity, contact, social, order, email, core settings |
+| 16 | Website Setting | In Progress | Shared shipping settings implemented | Wider identity/contact/email/core-settings cleanup pending |
 | 17 | Terms and Privacy Content Module | Draft | Partial | Footer legal content management |
 | 18 | Career Management | Draft | Not confirmed | Career page and application management |
 | 19 | Review List | Draft | Exists partially | Product/user reviews and moderation flow |
@@ -88,21 +94,21 @@ Use `documentation/planning/docs/TRSP_DATABASE_MASTER_PLAN.md` before creating n
 - Design new tables with cleaner relation, index, and foreign key discipline than the legacy baseline
 - Treat some future-facing tables as provisional if business logic is still likely to move
 
-## Key Business Decisions Needed
+## Business Decision Status
 
 | Area | Decision Needed | Status |
 | --- | --- | --- |
-| Product taxonomy | How category, subcategory, child category, class, and subject relate to each other | Pending |
-| Book editions | Whether editions are separate products or linked variants | Pending |
-| Order sources | Exact list of source names and how each source is stored | Pending |
-| Landing page order | Whether direct order form creates regular order, lead, or special landing order | Pending |
-| Spam order | Spam detection rules and review workflow | Pending |
-| POS | Whether POS shares stock/order flow with website orders | Pending |
+| Product taxonomy | Category -> Subcategory -> Child Category; class-subject and product mappings | Confirmed and implemented; broader filters/QA pending |
+| Book editions | Separate products linked by group and forward sort order | Confirmed and implemented; cards user-verified |
+| Order sources | Six master sources; normalized ID plus legacy source compatibility | Confirmed; Website/POS wiring implemented, external intake pending |
+| Landing page order | Inline single-product order uses normal order flow and COD spam screening; visitor cart retained | Confirmed and implemented; full QA pending |
+| Spam order | Website COD score >= 40 enters separate quarantine with review/conversion | Phase 1 user-reviewed; post-upgrade regression QA pending |
+| POS | Shared order/stock storage; automatic Add Sale shipping with manual override | Implemented; manual override QA and paid-order edit review pending |
 | Representative | Roles, commission, area, order/information collection responsibility | Pending |
 | Specimen | Who requests specimen, approval process, delivery/order relation | Pending |
 | Dynamic forms | Field types, validation rules, export/report needs | Pending |
 | Reports | Required report list and filters | Pending |
-| Courier | Courier setup, delivery charge logic, and report impact | Pending |
+| Courier | Shared weight-based delivery formula confirmed; booking/API/provider exceptions and reports remain open | Partly confirmed |
 | Cover answer system | QR generation, answer page routing, and content ownership | Pending |
 | Legal content | Whether terms/privacy use static pages or admin-managed content | Pending |
 | Career | Application form fields, admin review flow, and storage | Pending |
@@ -110,7 +116,7 @@ Use `documentation/planning/docs/TRSP_DATABASE_MASTER_PLAN.md` before creating n
 
 ## First Release Scope
 
-This section will be updated after module decisions are finalized.
+The full launch scope is not yet confirmed. Implemented work and the resume checklist do not automatically approve every planned module for first release. Preserve the scope placeholders until a separate launch-scope decision is recorded.
 
 - Must have:
 - Should have:

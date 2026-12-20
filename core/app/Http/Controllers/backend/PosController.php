@@ -3,8 +3,10 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
+use App\Models\City;
 use App\Models\Common;
 use App\Models\Coupon;
+use App\Models\Division;
 use App\Models\PaymentMethod;
 use App\Models\Product;
 use App\Models\User;
@@ -35,10 +37,16 @@ class PosController extends Controller
         $paymentMethods=PaymentMethod::get();
         $userTypes =Common::getPossibleEnumValues('users', 'user_type');
 
+        // Start a new sale with an empty payment list (an edit screen may have loaded another order's payments).
+        Session::forget(['payment_details', 'payment_details_order_id']);
+
         return view('backend.modules.pos.create_order',[
             'coupons'=>$coupons,
             'userTypes'=>$userTypes,
             'paymentMethods'=>$paymentMethods,
+            'divisions'=>Division::orderBy('name')->get(),
+            // Divisions have no country column; a country uses them when any of its districts has one.
+            'divisionCountryIds'=>City::whereNotNull('division_id')->distinct()->pluck('country_id')->values(),
         ]);
     }
 
@@ -133,9 +141,10 @@ class PosController extends Controller
                 'phone_alt' => $customer->alternate_phone,
                 'email' => $customer->email,
                 'country_id' => $latestShipping ? $latestShipping->country_id : null,
+                'division_id' => $latestShipping ? ($latestShipping->division_id ?: optional($latestShipping->city)->division_id) : null,
                 'city_id' => $latestShipping ? $latestShipping->city_id : null,
                 'upazila_id' => $latestShipping ? $latestShipping->upazila_id : null,
-                'zip' => $latestShipping ? $latestShipping->zip : null,
+                'zip' => $latestShipping ? $latestShipping->zip_code : null,
                 'address' => $latestShipping ? $latestShipping->address : null,
             ]);
         } else {
@@ -177,16 +186,48 @@ class PosController extends Controller
 
     public function paymentMethodStore(Request $request)
     {
-
+        // Shared by POS, order Transactions and purchase pages; their scripts show the first error.
+        $request->validate([
+            'payment_method_id' => 'required|integer|exists:payment_methods,id',
+            'amount'            => 'required|numeric|gt:0|max:999999.99',
+            'transaction_id'    => 'nullable|string|max:191',
+            'note'              => 'nullable|string|max:1000',
+            // Order pages send the most this list may total; purchase pages do not, so they are not checked.
+            'payable_amount'      => 'nullable|numeric|min:0',
+            'confirm_overpayment' => 'nullable|boolean',
+        ], [
+            'payment_method_id.required' => 'Please select a payment method.',
+            'payment_method_id.exists'   => 'The selected payment method was not found.',
+            'amount.gt'                  => 'The amount must be greater than 0.',
+        ]);
 
         // Retrieve the input values from the request
-        $paymentMethodId = $request->input('payment_method_id');
+        $paymentMethodId = (int) $request->input('payment_method_id');
 //        $methodName = $request->input('method_name');
-        $amount = $request->input('amount');
+        $amount = round((float) $request->input('amount'), 2);
         $transactionId = $request->input('transaction_id');
         $note = $request->input('note');
-        $method=PaymentMethod::where('id', $paymentMethodId)->first();
+        $method=PaymentMethod::findOrFail($paymentMethodId);
         $methodName=  $method->name;
+
+        // Warn before the list goes over the amount due. The operator should enter only the amount
+        // kept (for example 450 when the customer hands over 500 and gets 50 back), but may confirm a
+        // real overpayment.
+        if ($request->filled('payable_amount') && ! $request->boolean('confirm_overpayment')) {
+            $payableAmount = round((float) $request->input('payable_amount'), 2);
+            $listTotal     = round(collect(Session::get('payment_details', []))->sum('amount') + $amount, 2);
+            $excessAmount  = round($listTotal - $payableAmount, 2);
+
+            if ($excessAmount > 0) {
+                return response()->json([
+                    'overpayment' => true,
+                    'excess'      => $excessAmount,
+                    'message'     => 'With this payment the total paid becomes ' . $listTotal . ' Tk, which is '
+                        . $excessAmount . ' Tk more than the amount due (' . $payableAmount . ' Tk). '
+                        . 'Enter only the amount you keep and return the change. Add it anyway?',
+                ], 409);
+            }
+        }
 
         $paymentDetails = [
             'payment_method_id' => $paymentMethodId,
@@ -209,20 +250,25 @@ class PosController extends Controller
 
         return response()->json([
             'existingPaymentDetails' => $existingPaymentDetails,
-            'success' => 'Payment  method saved successfully',
+            // The payment is only in the session list here; the page's save button stores it.
+            'success' => 'Payment added to the list. Click the Save/Place Order button to store it.',
             'html' =>$html,
         ]);
     }
     public function removePaymentMethod(Request $request)
     {
 
-        $index = $request->input('index');
+        $request->validate([
+            'index' => 'required|integer|min:0',
+        ]);
 
+        $index = (int) $request->input('index');
 
         // Retrieve the existing payment details from the session
-        $existingPaymentDetails = Session::get('payment_details', []);
+        $existingPaymentDetails = array_values(Session::get('payment_details', []));
 
-        if ($index >= 0 || $index < count($existingPaymentDetails)) {
+        // Remove only a payment that is actually in the list.
+        if ($index < count($existingPaymentDetails)) {
 
             // Remove the payment at the specified index
             array_splice($existingPaymentDetails, $index, 1);
@@ -238,10 +284,11 @@ class PosController extends Controller
             ]);
         }
 
-        // Return an error response if the index is out of range
+        // The list changed (for example in another tab); the page scripts read "errors".
         return response()->json([
-            'error' => 'Invalid index provided',
-        ], 400);
+            'error'  => 'Invalid index provided',
+            'errors' => ['index' => ['This payment is no longer in the list. Please reload the page.']],
+        ], 422);
     }
 
 

@@ -12,6 +12,8 @@ This file is for feature-level work. Use `documentation/planning/TRSP_MODULE_DEC
 - `Done`: Implemented and verified
 - `Blocked`: Waiting for decision, asset, access, or data
 
+Last reconciled: 2026-12-19. `In Progress` includes implemented features with outstanding integration QA. `Done` applies only to the verified scope named in the row, not the whole business module. Historical checks are not re-run by this documentation update.
+
 ## Usage Rule
 
 - Add a feature here when the user mentions a new idea or change.
@@ -23,11 +25,12 @@ This file is for feature-level work. Use `documentation/planning/TRSP_MODULE_DEC
 
 | Feature | Status | Priority | Owner/Decision | Notes |
 | --- | --- | --- | --- | --- |
-| Laravel 13 / PHP 8.4 compatibility | Done (full business QA pending) | High | User authorized | Dependencies upgraded; isolated tests pass on PHP 8.3 and 8.4. See `docs/TRSP_LARAVEL_13_UPGRADE.md` for checks and remaining QA. |
+| Laravel 13 / PHP 8.4 compatibility | Done (compatibility scope) | High | User authorized | 2026-12-17: 18 tests / 42 assertions on both PHP versions; user confirmed login/warning resolution. Full business QA is tracked separately. See `docs/TRSP_LARAVEL_13_UPGRADE.md`. |
+| Post-upgrade business-flow QA | In Progress | High | Current checkpoint | User testing is ongoing; populated checkout/direct/POS orders, totals, sources, invoices, stock, spam, purchase/return and integration results remain to be recorded. |
 | TRSP branding cleanup | Idea | High | Pending | Logo, colors, names, emails, footer/header text |
 | Admin menu cleanup | Idea | High | Pending | Hide/remove unused legacy modules |
 | Publication product fields | Idea | High | Pending | ISBN, author, publisher, subject, edition, pages |
-| Checkout review | Idea | High | Pending | Confirm payment, delivery, order status flow |
+| Checkout review | In Progress | High | Existing flow retained | Shared shipping and source/spam integration implemented; complete populated-order/payment/stock QA after the upgrade. |
 | Initial TRSP module planning | Done | High | User provided | Captured in `documentation/planning/docs/` |
 | Existing panel module inventory | Done | High | User confirmed | Captured in `documentation/planning/docs/TRSP_EXISTING_PANEL_INVENTORY.md` |
 | Expanded TRSP planning scope | Done | High | User confirmed | Added requested modules and step-by-step planning guidance |
@@ -38,8 +41,8 @@ This file is for feature-level work. Use `documentation/planning/TRSP_MODULE_DEC
 | --- | --- | --- | --- |
 | Home page for scientific publications | Idea | High | Featured books, subjects, authors, publishers |
 | Advanced book search | Idea | High | Search by title, author, publisher, subject, ISBN |
-| Product landing page order form | In Progress | High | Existing book detail shows an inline, cart-isolated single-product form using the shared order and payment flow |
-| Book edition switching | In Progress | High | Edition CRUD is active and backend linking module is being wired |
+| Product landing page order form | In Progress | High | Inline direct-order intake, COD spam screening and shared shipping implemented; full saved-order and cart/coupon-isolation QA pending |
+| Book edition switching | In Progress | High | Edition CRUD, linking and newer-edition cards implemented; cards user-confirmed on 2026-09-01; broader regression QA pending |
 | Author listing and detail pages | Idea | Medium | Public browsing by author |
 | Publisher listing and detail pages | Idea | Medium | Public browsing by publisher |
 | Subject/category landing pages | Idea | High | Better academic browsing |
@@ -53,18 +56,19 @@ This file is for feature-level work. Use `documentation/planning/TRSP_MODULE_DEC
 | Feature | Status | Priority | Notes |
 | --- | --- | --- | --- |
 | Product form adapted for publications | Idea | High | Rename fields and add metadata |
-| Product taxonomy setup | Idea | High | Category, subcategory, child category, class, subject |
-| Order source tracking | In Progress | High | Seed master sources, backfill null source IDs, then wire Website and POS order creation |
-| Order spam management | In Progress | High | Four-table quarantine flow with review score, item/shipping snapshots, logs, and controlled conversion to a normal order |
-| Weight-based shipping | Completed (POS edit pending) | High | Website checkout, direct order, and POS Add Sale use the shared calculation; existing POS order edit remains a separate legacy review |
+| Product taxonomy setup | In Progress | High | Category/subcategory/child-category and class-subject product wiring implemented; real-data QA and remaining frontend filters pending |
+| Order source tracking | In Progress | High | Source foundation verified 2026-09-02; Website/POS IDs and order-list filter implemented; saved-order/filter QA, reports and external intake remain |
+| Order spam management | In Progress | High | Website COD Phase 1 user-reviewed 2026-09-13; repeat quarantine/conversion regression QA; POS/App intake and dynamic rules remain later scope |
+| Weight-based shipping | In Progress | High | Website/direct/POS Add Sale implementation done; automatic POS shipping user-confirmed; manual 0/nonzero/Auto and saved-order QA pending |
+| POS order-edit shipping review | Implemented 2026-12-20 | High | Saved shipping kept until products/quantities change, then settings-based; manual override; paid orders keep shipping. Browser QA pending |
 | Representative module | Idea | Medium | Details pending |
 | Specimen module | Idea | Medium | Details pending |
 | Daily quiz module | Idea | Medium | Details pending |
 | Quiz category management | Idea | Medium | Category-wise quiz organization |
 | Dynamic information collection form | Idea | High | Student info form with field show/hide |
 | Portfolio management | Idea | Medium | Details pending |
-| Courier management review | Idea | High | Existing courier module vs TRSP delivery rules |
-| Website settings cleanup | Idea | High | Reuse existing setting screens where possible |
+| Courier management review | Idea | High | Existing courier module vs TRSP delivery rules. Include: courier "delivered" sets paid without a payment record; courier "cancelled" sets Cancelled without returning stock (check against the Return module). Deferred by the user until requirements are clear (2026-12-20) |
+| Website settings cleanup | In Progress | High | Four configurable shipping keys added to existing Order Settings; verify saved values; wider branding/email/core cleanup remains pending |
 | Legal content editor | Idea | Medium | Admin-managed terms/privacy text |
 | Career management | Idea | Medium | Jobs and applications |
 | Review moderation flow | Idea | Medium | Review listing, moderation, publish control |
@@ -74,6 +78,8 @@ This file is for feature-level work. Use `documentation/planning/TRSP_MODULE_DEC
 | Role-based admin access | Idea | High | Admin, order manager, content manager |
 
 ## Integration Ideas
+
+The existing payment/SMS/email/courier code is retained. The statuses below concern additional TRSP decisions and verification; they do not mean these services are absent from the legacy panel.
 
 | Integration | Status | Priority | Notes |
 | --- | --- | --- | --- |

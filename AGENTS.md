@@ -31,6 +31,7 @@ This repository contains a legacy Laravel ecommerce/admin panel that is being ad
 - Avoid touching `vendor`, cache, backup, or generated files unless necessary.
 - Keep changes localized to the feature or bug being worked on.
 - Follow the current Laravel naming and folder conventions already used in this codebase.
+- Read and follow `documentation/planning/TRSP_CODING_RULES.md` before writing code: readable and debuggable code, no minified code, MVC, existing DataTable/helper/view patterns, no shortcuts.
 
 ## For New Features
 
@@ -44,6 +45,7 @@ This repository contains a legacy Laravel ecommerce/admin panel that is being ad
 - Module decisions: `documentation/planning/TRSP_MODULE_DECISIONS.md`
 - Feature backlog: `documentation/planning/TRSP_FEATURE_BACKLOG.md`
 - Work log: `documentation/planning/TRSP_WORK_LOG.md`
+- Coding rules: `documentation/planning/TRSP_CODING_RULES.md`
 - Project plan docs: `documentation/planning/docs/`
 - Main project plan: `documentation/planning/docs/TRSP_PROJECT_PLAN.md`
 - Module requirements: `documentation/planning/docs/TRSP_MODULE_REQUIREMENTS.md`

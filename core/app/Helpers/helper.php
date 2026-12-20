@@ -719,8 +719,9 @@ if (!function_exists('priceAfterDiscount')) {
         // Apply active Discount offer (if any) on top of base discounts (product + campaign).
         $finalDiscountedPrice = applyActiveDiscountOffer($product, $finalDiscountedPrice);
 
+        // Round to whole taka so cart, order items, subtotal and stock rows share one amount.
         // Ensure final price doesn't go below zero
-        return max($finalDiscountedPrice, 0);
+        return max(round($finalDiscountedPrice), 0);
     }
 }
 

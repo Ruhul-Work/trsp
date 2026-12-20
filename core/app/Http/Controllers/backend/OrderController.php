@@ -2,9 +2,11 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
+use App\Models\City;
 use App\Models\Common;
 use App\Models\Coupon;
 use App\Models\Courier;
+use App\Models\Division;
 use App\Models\Order;
 use App\Models\OrderSource;
 use App\Models\OrderStatus;
@@ -224,7 +226,7 @@ class OrderController extends Controller
             })->implode(' ');
 
             if (empty($paymentMethods)) {
-                $paymentMethods = '<span class="badge bg-danger">Unknown</span>';
+                $paymentMethods = '<span class="badge bg-secondary">No Payment</span>';
             }
 
             $data[] = $paymentMethods;
@@ -538,6 +540,24 @@ class OrderController extends Controller
 
         $cart = json_encode($products);
 
+        // Load this order's own payments into the editable POS payment list, so removing one
+        // there removes it on save. Gateway payments (bKash payment_id) stay fixed and are not listed.
+        Session::put('payment_details', $order->transactions()
+            ->whereNull('payment_id')
+            ->get()
+            ->map(fn ($transaction) => [
+                'id'                => $transaction->id,
+                'order_id'          => $order->id,
+                'payment_method_id' => $transaction->method_id,
+                'methodName'        => $transaction->method_name,
+                'amount'            => $transaction->amount,
+                'transaction_id'    => $transaction->transaction_id,
+                'note'              => $transaction->notes,
+            ])
+            ->values()
+            ->all());
+        Session::put('payment_details_order_id', $order->id);
+
         return view('backend.modules.pos.edit_order',
             [
                 'order'          => $order,
@@ -545,7 +565,9 @@ class OrderController extends Controller
                 'paymentMethods' => $paymentMethods,
                 'coupons'        => $coupons,
                 'userTypes'      => $userTypes,
-
+                'divisions'      => Division::orderBy('name')->get(),
+                // Divisions have no country column; a country uses them when any of its districts has one.
+                'divisionCountryIds' => City::whereNotNull('division_id')->distinct()->pluck('country_id')->values(),
             ]);
 
     }
@@ -618,19 +640,28 @@ class OrderController extends Controller
             foreach ($ids as $id) {
                 $order = Order::find($id);
                 if ($order) {
-                    $newStatusId            = $request->status_id;
-                    $order->order_status_id = $newStatusId;
-                    if ($newStatusId == 2) {
-                        $order->confirm_at = now();
-                    }
+                    DB::transaction(function () use ($order, $request) {
+                        $previousStatusId       = (int) $order->order_status_id;
+                        $newStatusId            = (int) $request->status_id;
+                        $order->order_status_id = $newStatusId;
+                        if ($newStatusId == 2) {
+                            $order->confirm_at = now();
+                        }
 
-                    $order->save();
-                    $order->logAction('Order Status Updated');
+                        $order->save();
+                        $order->logAction('Order Status Updated');
 
-                    // If the order status is cancelled (status ID 5)
-                    if ($newStatusId == 5) {
-                        $this->adjustStockForCancelledOrder($order);
-                    }
+                        // If the order status is cancelled (status ID 5)
+                        if ($newStatusId == 5) {
+                            $this->adjustStockForCancelledOrder($order);
+                        }
+
+                        // Cancelled (5) and Hold (8) orders hold no stock. Moving one back to an
+                        // active status reduces stock again from its saved order items.
+                        if (in_array($previousStatusId, [5, 8], true) && ! in_array($newStatusId, [5, 8], true)) {
+                            $this->orderService->saveStockForOrder($order);
+                        }
+                    });
                 }
             }
 
@@ -667,20 +698,48 @@ class OrderController extends Controller
 
     public function updatePaymentStatus(Request $request)
     {
+        $request->validate([
+            'payment_status' => 'required|in:paid,unpaid,partial',
+        ]);
+
         try {
             $token = base64_decode($request->get("order_ids"));
 
             $ids = json_decode($token);
 
+            $updatedCount   = 0;
+            $skippedOrders  = [];
+
             foreach ($ids as $id) {
                 $order = Order::find($id);
-                if ($order) {
-                    $order->payment_status = $request->payment_status;
-                    $order->save();
-                    $order->logAction('Payment Status Updated');
+
+                if (! $order) {
+                    continue;
                 }
+
+                // The status must match the recorded payments; payments are added on the Transactions page.
+                $supportedStatus = $order->calculatePaymentStatus();
+
+                if ($supportedStatus !== $request->payment_status) {
+                    $skippedOrders[] = $order->order_number . ' (' . $supportedStatus . ')';
+                    continue;
+                }
+
+                $order->payment_status = $supportedStatus;
+                $order->save();
+                $order->logAction('Payment Status Updated');
+                $updatedCount++;
             }
-            // If the loop completes without errors, return a success response
+
+            if (count($skippedOrders) > 0) {
+                return response()->json([
+                    'status'  => 'warning',
+                    'message' => 'Updated ' . $updatedCount . ' order(s). Not changed, because their payments do not match "'
+                        . $request->payment_status . '": ' . implode(', ', $skippedOrders)
+                        . '. Add or remove the payment on the order\'s Transactions page; the status then updates itself.',
+                ]);
+            }
+
             return response()->json(['status' => 'success', 'message' => 'Payment Status Successfully Updated']);
         } catch (\Exception $e) {
             // If an exception occurs, return an error response
@@ -728,6 +787,10 @@ class OrderController extends Controller
         $order          = Order::findOrFail($id);
         $paymentMethods = PaymentMethod::all();
 
+        // This page only adds new payments; drop any list left by the POS create or edit screen
+        // so saved payments loaded there are not stored again here.
+        Session::forget(['payment_details', 'payment_details_order_id']);
+
         return view('backend.modules.order.transaction_show', ['order' => $order, 'paymentMethods' => $paymentMethods]);
     }
 
@@ -742,6 +805,11 @@ class OrderController extends Controller
         }
 
         foreach ($existingPaymentDetails as $paymentDetails) {
+            // Entries with an id were loaded from saved payments by the POS edit screen.
+            if (! empty($paymentDetails['id'])) {
+                continue;
+            }
+
             // Access the individual payment details
             $paymentMethodId   = $paymentDetails['payment_method_id'];
             $paymentMethodName = $paymentDetails['methodName'];
@@ -763,13 +831,10 @@ class OrderController extends Controller
             $payment->save();
         }
 
-        $transactionSum        = $order->transactions()->sum('amount');
-        $paymentStatus         = $transactionSum >= $order->total ? 'paid' : ($transactionSum == 0 ? ' unpaid' : 'partial');
-        $order->payment_status = $paymentStatus;
-        $order->save();
+        $order->refreshPaymentStatus();
         $order->logAction('Order Transaction Updated');
         // Clear the payment_details from the session
-        Session::forget('payment_details');
+        Session::forget(['payment_details', 'payment_details_order_id']);
 
         return response()->json(['message' => 'Payment saved successfully']);
     }
@@ -779,17 +844,25 @@ class OrderController extends Controller
         $id = decrypt($id);
 
         $payment = OrderTransaction::find($id);
-        if ($payment) {
 
+        if (! $payment) {
+            return response()->json(['error' => 'Order Previous Payment Not Found.'], 404);
+        }
+
+        // Delete the payment and recalculate the order's payment status together,
+        // so the order list never shows a status that no longer matches its payments.
+        DB::transaction(function () use ($payment) {
             $payment->delete();
 
-            return response()->json(['message' => 'Order Previous Payment Deleted Successfully.']);
+            $order = Order::find($payment->order_id);
 
-        } else {
+            if ($order) {
+                $order->refreshPaymentStatus();
+                $order->logAction('Order Payment Deleted');
+            }
+        });
 
-            return response()->json(['message' => 'Order Previous Payment Not Found.']);
-
-        }
+        return response()->json(['message' => 'Order Previous Payment Deleted Successfully.']);
     }
 
     public function orderShippingEdit($id)
@@ -979,7 +1052,7 @@ class OrderController extends Controller
             })->implode(' ');
 
             if (empty($paymentMethods)) {
-                $paymentMethods = '<span class="badge bg-danger">Unknown</span>';
+                $paymentMethods = '<span class="badge bg-secondary">No Payment</span>';
             }
 
             $data[] = $paymentMethods;
@@ -1195,7 +1268,7 @@ class OrderController extends Controller
             })->implode(' ');
 
             if (empty($paymentMethods)) {
-                $paymentMethods = '<span class="badge bg-danger">Unknown</span>';
+                $paymentMethods = '<span class="badge bg-secondary">No Payment</span>';
             }
 
             $data[] = $paymentMethods;
@@ -1398,7 +1471,7 @@ class OrderController extends Controller
                 return '<span class="badge bg-info">' . htmlspecialchars($paymentMethod->name, ENT_QUOTES, 'UTF-8') . '</span>';
             })->implode(' ');
 
-            $data[] = $paymentMethods ?: '<span class="badge bg-danger">Unknown</span>';
+            $data[] = $paymentMethods ?: '<span class="badge bg-secondary">No Payment</span>';
 
             $data[] = '<div class="action-table-data">
             <div class="edit-delete-action">
@@ -1613,7 +1686,7 @@ class OrderController extends Controller
                 return '<span class="badge bg-info">' . htmlspecialchars($paymentMethod->name, ENT_QUOTES, 'UTF-8') . '</span>';
             })->implode(' ');
 
-            $data[] = $paymentMethods ?: '<span class="badge bg-danger">Unknown</span>';
+            $data[] = $paymentMethods ?: '<span class="badge bg-secondary">No Payment</span>';
 
             $data[] = '<div class="action-table-data">
             <div class="edit-delete-action">
@@ -1830,7 +1903,7 @@ class OrderController extends Controller
             })->implode(' ');
 
             if (empty($paymentMethods)) {
-                $paymentMethods = '<span class="badge bg-danger">Unknown</span>';
+                $paymentMethods = '<span class="badge bg-secondary">No Payment</span>';
             }
 
             $data[] = $paymentMethods;
