@@ -8,12 +8,16 @@ Short daily summary for reporting. Newest date first.
 
 project: TRSP E-commerce
 
-1. Checked a new POS order: division, stock and totals were saved correctly. -15 min
-2. Placed the POS Address field beside Post Code on the same row, and restyled the Shipping Information heading and the Create Customer button. -25 min
-3. Fixed a risk where saved payments could be stored twice from the order Transactions page, and a payment status typo. -25 min
-4. Reviewed the payment flow (POS, website COD, bKash, courier) and listed the gaps. -20 min
-5. Added checks to the payment form: a payment method is required and the amount must be above 0. Removing a payment can no longer delete the wrong one. -25 min
-6. Wrote the team coding rules document (existing patterns, DataTables, helpers, MVC, readable code) and linked it from AGENTS.md. -40 min
+1. Checked new POS orders; moved the Address field beside Post Code and restyled the Shipping Information heading and Create Customer button. -40 min
+2. Reviewed the payment flow and added payment form checks (method required, amount above 0, correct row removed). -45 min
+3. Wrote the team coding rules document (existing patterns, DataTables, helpers, MVC, readable code). -40 min
+4. Fixed the order Transactions page: added payments now save, deleting a payment updates the payment status, and the delete button works. -40 min
+5. Converted all database tables to InnoDB so failed saves roll back fully, and removed leftover test rows. -30 min
+6. Fixed POS order edit: saved shipping is kept unless products change, Division dropdown added, and discount, coupon and post code are no longer lost on save. -60 min
+7. Payment status can only be set to what the recorded payments support, and adding more than the amount due shows a warning. Missing method now shows "No Payment". -40 min
+8. Moved the bKash credentials from the code to the .env file, with a clear failure if they are missing. -25 min
+9. Tested Buy Now and spam order conversion; guest customers are now matched by phone only. -35 min
+10. Updated the planning documents and the work log. -15 min
 
 ## Date: 2026-12-19
 

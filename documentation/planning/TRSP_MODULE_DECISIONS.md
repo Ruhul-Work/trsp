@@ -1,5 +1,11 @@
 # TRSP Module Decisions
 
+## 2026-12-20 - Guest Customer Matching and Negative Stock
+
+- Status: confirmed by user.
+- A guest order (website checkout, direct order, spam conversion) is linked to an existing account by phone only, never by email. If the typed email already belongs to another account, the new account is created without an email; the order shipping row still keeps the typed email.
+- Stock below zero: left as it is for now (products keep `in_stock` and website orders are still accepted). To be corrected after a decision on out-of-stock and pre-order behavior.
+
 ## 2026-12-20 - Payment Gateway Credentials In .env
 
 - Status: requested by user.

@@ -67,6 +67,7 @@ Last reconciled: 2026-12-19. `In Progress` includes implemented features with ou
 | Quiz category management | Idea | Medium | Category-wise quiz organization |
 | Dynamic information collection form | Idea | High | Student info form with field show/hide |
 | Portfolio management | Idea | Medium | Details pending |
+| Out-of-stock rule | Idea | High | Stock can go below zero (products 4 and 5 at -4 on 2026-12-20) while `stock_status` stays `in_stock` and website orders are accepted. Kept as is for now; decide block vs allow (pre-order) and correct later |
 | Courier management review | Idea | High | Existing courier module vs TRSP delivery rules. Include: courier "delivered" sets paid without a payment record; courier "cancelled" sets Cancelled without returning stock (check against the Return module). Deferred by the user until requirements are clear (2026-12-20) |
 | Website settings cleanup | In Progress | High | Four configurable shipping keys added to existing Order Settings; verify saved values; wider branding/email/core cleanup remains pending |
 | Legal content editor | Idea | Medium | Admin-managed terms/privacy text |

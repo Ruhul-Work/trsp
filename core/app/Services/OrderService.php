@@ -582,17 +582,20 @@ class OrderService
 
     private function storeCustomer($request)
     {
-        // Check if an existing user is an admin
-        //$user = User::where('phone', $request->phone)->first();
-        $userQuery = User::where('phone', $request->phone);
-        if (! empty($request->email)) {
-            $userQuery->orWhere('email', $request->email);
-        }
-        $user = $userQuery->first();
+        // A guest customer is matched by phone only. Matching by email too would attach the order
+        // to someone else's account when a guest types another person's email (decision 2026-12-20).
+        $user = User::where('phone', $request->phone)->first();
 
         // If the user exists, return it
         if ($user) {
             return $user;
+        }
+
+        // users.email is unique: keep the email on the new account only when no other account uses it.
+        // The order shipping row still stores the email the customer typed.
+        $email = ! empty($request->email) ? $request->email : null;
+        if ($email && User::where('email', $email)->exists()) {
+            $email = null;
         }
 
         // If the user doesn't exist, create a new one
@@ -603,7 +606,7 @@ class OrderService
         $user->name            = $request->name;
         $user->phone           = $request->phone;
         $user->alternate_phone = $request->alternate_phone;
-        $user->email           = $request->email ?? null;
+        $user->email           = $email;
         $user->save();
 
         return $user;

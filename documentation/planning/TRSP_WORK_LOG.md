@@ -2,6 +2,26 @@
 
 Use this file to keep a human-readable history of decisions and implementation steps.
 
+## 2026-12-21 - QA: POS Manual Shipping; Local bKash Switched To Sandbox
+
+- POS create with manual shipping (product 3, bundle of products 1 and 2, 680): #49467 shipping 0 -> total 680; #49468 shipping 50 -> total 730. Both saved the division, district, upazila and post code, and created one `stocks` sale row per bundle component. No payment was added, so both are unpaid. Auto shipping was confirmed earlier by the user.
+- Local `.env` (user request): the five live `BKASH_*` lines are commented out and a sandbox block is active with the sandbox base URL and empty credentials. Until the sandbox credentials are filled in, bKash checkout stops at the missing-credentials guard. The live server `.env` is not affected.
+
+## 2026-12-20 - Guest Customer Matched By Phone Only
+
+- Decision (user): match a guest customer by phone only; leave negative stock as `in_stock` for now. Recorded in `TRSP_MODULE_DECISIONS.md`.
+- Implementation: `OrderService::storeCustomer()` (website checkout and direct order) and `SpamOrderService::resolveCustomer()` (spam conversion) no longer use `orWhere('email')`. Because `users.email` is unique, a new account gets the typed email only when no other account uses it.
+- Verification: PHP syntax checks and PHPUnit (18 tests / 42 assertions) passed. Rolled-back run: admin email + new phone -> new customer without email (checkout and spam conversion); same phone again -> same customer; new phone + unused email -> email kept; user count unchanged afterwards.
+- Existing data: order #49466 stays linked to user 30357; change it only if the user asks.
+
+## 2026-12-20 - QA: Buy Now Order And Spam Conversion
+
+- Buy Now order #49465 (website, COD): 330 + shipping 70 = 400; `discount_amount` 20 is the MRP saving (350 - 330) and is not subtracted again; division, district and upazila saved; one `stocks` sale row; COD row with amount 0. Cart keeping is to be confirmed by the user in the browser.
+- Spam conversion SPM1209262 -> order #49466: order, items, shipping, COD row and one `stocks` sale row created; spam log records `converted_to_order`. Amounts are copied from the spam snapshot captured on 2026-09-12 (price 330.02, shipping 90, adjust -0.01, total 420), before the rounding fix, so they differ from current prices. Conversion keeps the snapshot by design (the customer saw those amounts).
+- Observation (existing behavior, not changed): the converted order was linked to the admin account 30357 because the guest checkout used that account's email with a different phone. `SpamOrderService::resolveCustomer()` and `OrderService::storeCustomer()` both match a customer by phone OR email. Needs a decision before launch.
+- Observation (existing behavior, not changed): products 4 and 5 show stock -4 with `stock_status` `in_stock`; website orders are accepted without stock. Needs a decision.
+- Remaining test data: spam order #4 (pending review, 2026-09-14 snapshot amounts).
+
 ## 2026-12-20 - bKash Credentials Moved To .env
 
 - Request: move the bKash credentials out of the code into `.env` (user request: "bkash er code env te niye jan age"). The bKash API calls and flow are unchanged.

@@ -2,11 +2,14 @@
 
 This roadmap defines a practical order for planning and implementation. It can change as the project direction becomes clearer.
 
-## Current Checkpoint - 2026-12-20
+## Current Checkpoint - 2026-12-21
 
-- Order flow QA with the user (2026-12-19/20), all on the local database: Website COD stock reduce/cancel/return, rounding, POS division chain, POS payments (multiple methods, Transactions page save/delete, validation, overpayment warning, status rules) and POS order edit (saved/auto/manual shipping, division, discount/coupon/post code kept) were fixed and checked. All local tables are InnoDB. Details are in the work log.
-- Not yet browser-tested after the 2026-12-19 changes: direct product order (Buy Now: stock and cart kept), bKash success/failure (needs sandbox credentials), spam-to-order conversion stock, POS create manual shipping 0 / nonzero / Auto reset, invoices and sales/payment reports.
-- Still to do on the live database: InnoDB conversion with backup (`core/database/sql/2026_12_20_trsp_convert_myisam_to_innodb.sql`).
+- Order flow QA with the user (2026-12-19 to 2026-12-21), all on the local database: Website COD stock reduce/cancel/return, rounding, POS division chain, POS payments (multiple methods, Transactions page save/delete, validation, overpayment warning, status rules) and POS order edit (saved/auto/manual shipping, division, discount/coupon/post code kept) were fixed and checked. All local tables are InnoDB. Details are in the work log.
+- Checked on 2026-12-20/21: Buy Now order (#49465), spam-to-order conversion stock (#49466), POS create manual shipping 0 and nonzero (#49467, #49468; Auto confirmed earlier), bKash credentials moved to `.env`, guest customers matched by phone only.
+- bKash sandbox: token, payment create, failure callback (order cancelled) and status query work. The success path (execute, payment save, Hold -> Pending, stock, paid) is not tested yet because the bKash sandbox OTP step fails on bKash's side ("A system error occurred" / "Wrong verification code"). Retry later.
+- Not yet tested: cart kept after Buy Now (user to confirm), invoices and sales/payment reports, purchase and return stock.
+- Still to do on the live database / server: InnoDB conversion with backup (`core/database/sql/2026_12_20_trsp_convert_myisam_to_innodb.sql`); the five `BKASH_*` keys in the live `.env`.
+- Open decisions from QA: out-of-stock rule (stock below zero), abandoned bKash orders left on Hold, courier delivered/cancelled behavior.
 
 ## Previous Checkpoint - 2026-12-19
 

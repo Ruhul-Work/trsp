@@ -425,22 +425,24 @@ class SpamOrderService
             return $spamOrder->user;
         }
 
+        // Matched by phone only, the same rule as website checkout (OrderService::storeCustomer()).
         $shipping = $spamOrder->shipping;
-        $userQuery = User::query()->where('phone', $shipping->phone);
-        if (! empty($shipping->email)) {
-            $userQuery->orWhere('email', $shipping->email);
-        }
-
-        $existingUser = $userQuery->first();
+        $existingUser = User::query()->where('phone', $shipping->phone)->first();
         if ($existingUser) {
             return $existingUser;
+        }
+
+        // users.email is unique: keep the email on the new account only when no other account uses it.
+        $email = ! empty($shipping->email) ? $shipping->email : null;
+        if ($email && User::query()->where('email', $email)->exists()) {
+            $email = null;
         }
 
         $user = new User();
         $user->name = $shipping->name;
         $user->phone = $shipping->phone;
         $user->alternate_phone = $shipping->alternate_phone;
-        $user->email = $shipping->email;
+        $user->email = $email;
         $user->password = Hash::make($shipping->phone);
         $user->user_role = 3;
         $user->user_type = 'customer';
