@@ -16,6 +16,20 @@ This repository contains a legacy Laravel ecommerce/admin panel that is being ad
 - Vite for frontend assets
 - Existing custom helpers are autoloaded from `core/app/Helpers/helper.php` and `core/app/Helpers/theme.php`
 
+## Confirmed Ecommerce Scope And Local Reference
+
+- This is an ecommerce administration panel, not a purchase/procurement or warehouse inventory system. Purchase is to stay hidden; preserve legacy records/code unless removal is explicitly requested.
+- Products may receive manually entered stock. Opening/manual stock must be recorded in the existing `stocks` ledger; manual sales and ecommerce orders deduct through that same ledger. Keep displayed product stock consistent with recorded movements.
+- An external POS stock-sync integration is not part of the confirmed scope. Do not assume it is required from earlier discussion.
+- `refarence/trsp/` is an ignored, local-only reference project. Inspect its Book Management fields/flow when relevant and available; adapt to this project's existing structure instead of copying the application or running its integrations. Do not edit or add the reference project to Git.
+
+## Confirmed Ecommerce Scope And Local Reference
+
+- This is an ecommerce administration panel, not a purchase/procurement or warehouse inventory system. Purchase is to stay hidden; preserve legacy records/code unless removal is explicitly requested.
+- Products may receive manually entered stock. Opening/manual stock must be recorded in the existing `stocks` ledger; manual sales and ecommerce orders deduct through that same ledger. Keep displayed product stock consistent with recorded movements.
+- An external POS stock-sync integration is not part of the confirmed scope. Do not assume it is required from earlier discussion.
+- `refarence/trsp/` is an ignored, local-only reference project. Inspect its Book Management fields/flow when relevant and available; adapt to this project's existing structure instead of copying the application or running its integrations. Do not edit or add the reference project to Git.
+
 ## How To Work
 
 1. Inspect the relevant files before editing.
@@ -57,13 +71,24 @@ This repository contains a legacy Laravel ecommerce/admin panel that is being ad
 
 ## Planning Workflow
 
+- Old TRSP in `refarence/trsp/` is the functional baseline. Compare and adapt modules one at a time using current project conventions. The approved immediate order is Stock Report/manual-refresh correction, Book Reviews moderation/wiring repair, then Child Books alignment with existing Edition Linking. Discuss the next module sequence after these items. Frontend reconciliation with a new design and a mobile-app ecommerce API are later phases. Keep business services reusable across callers.
+
+- Update `documentation/planning/TRSP_DAILY_WORK_LOG.md` once at the end of the day when the user asks. Keep necessary planning documents and the technical `TRSP_WORK_LOG.md` current after individual tasks.
+
 - Treat planning docs as living documents. They can change module-by-module while development is ongoing.
 - This panel is already in use, so keep confirmed existing modules such as user management unless the user says otherwise.
-- Before changing a module, read the project plan, module requirements, roadmap, dependency map, existing panel inventory, database master plan, module decisions, and feature backlog.
+- Before changing a module, read the project plan, module requirements, roadmap, coding rules and team task list. Consult schema, inventory, dependency or historical decision documents when the task needs their specific details.
 - If a requested change affects related modules, update the docs and explain the impact before implementation.
 - Prefer suggesting the safer or cleaner option when a requested change may create problems later.
 
 ## Working Style For Codex
+
+### Shared work with Claude Code
+
+- The user decides assignments and whether work is split. Maintain documentation/planning/TRSP_TEAM_TASKS.md as an ordered task/status list; do not preassign work to Codex or Claude Code. Record the user's current assignment and affected files before editing.
+- Separate module work and task-specific tests where practical. Treat shared routes, controllers and planning docs as overlapping files requiring an explicit handoff.
+- Preserve other workers' changes. Record checks and remaining work after completion. Continue only work already assigned by the user; do not infer reassignment from another worker's availability.
+- Keep routine scope/status in PROJECT_PLAN/ROADMAP, behavior and comparison gaps in MODULE_REQUIREMENTS, evidence in WORK_LOG, and work order in TEAM_TASKS. Do not create standalone documentation for individual corrections. Daily summaries remain once at day end on request.
 
 - Act like a senior developer: be cautious, explicit, and consistent.
 - Prefer incremental progress with clear checkpoints.

@@ -60,7 +60,10 @@ class EditionController extends Controller
             $data[] = e($edition->name);
             $data[] = e($edition->slug);
             $data[] = e($edition->sort_order);
-            $data[] = e($edition->products_count);
+            // Shortcut: opens the product list filtered to this edition.
+            $data[] = '<a class="btn btn-light btn-sm" href="' . route('products.index', ['edition_id' => $edition->id]) . '" title="View products in this edition">
+            <i class="fa fa-book me-1"></i>' . e($edition->products_count) . '
+        </a>';
             $data[] = '<span class="badge changeStatus ' . ($edition->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" style="cursor:pointer;" data-edition-id="' . $edition->id . '">' . ($edition->status == 1 ? 'Active' : 'Inactive') . '</span>';
             $data[] = '<div class="action-table-data">
     <div class="edit-delete-action">

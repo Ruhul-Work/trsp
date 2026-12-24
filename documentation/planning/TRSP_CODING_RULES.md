@@ -7,6 +7,15 @@ The examples point to the Edition module because it follows the current patterns
 `core/app/Http/Controllers/backend/EditionController.php`, `core/app/Models/Edition.php`,
 `core/resources/views/backend/modules/edition/` and the `editions` route group in `core/routes/admin.php`.
 
+## Confirmed Project Direction
+
+- Use the local old TRSP project in refarence/trsp to understand functionality and business behavior. Implement confirmed features using the current project's conventions and existing components.
+- Compare modules individually, record coverage and gaps, and follow the user's decisions on features to keep, adapt or omit.
+- Keep reusable business rules in services so admin forms, the website and the future mobile-app ecommerce API share consistent calculations, validation rules and transactions. Keep presentation and transport-specific handling in their controllers/views.
+- Optimize queries and repeated work where the reviewed flow needs improvement. Verify behavior and performance claims against the affected paths.
+- Update necessary technical/planning documentation after work. Update the daily summary once at day end when requested by the user.
+- Keep routine work in the existing main docs: PROJECT_PLAN/ROADMAP for scope and order, MODULE_REQUIREMENTS for behavior/gaps, WORK_LOG for evidence and TEAM_TASKS for the ordered work list. Do not create one document per correction. The user decides worker assignments; do not automatically allocate or reassign tasks.
+
 ## 1. Core Principles
 
 1. **Readable and debuggable code only.** Another developer must be able to read, understand and debug every line.

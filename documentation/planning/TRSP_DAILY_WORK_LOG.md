@@ -2,6 +2,36 @@
 
 Short daily summary for reporting. Newest date first.
 
+## Date: 2026-12-23
+
+**Updated:** 17:37 (Bangladesh time). Durations below are estimates; task time was not tracked separately.
+
+1. Improved product Tags CRUD/modal, multiple Preview Pages with drag-and-drop, Specifications delete icon, and hid FAQ/YouTube fields. — ~60 min
+2. Fixed Stock Report/refresh, Book Reviews moderation/layout and older/newer edition navigation. — ~90 min
+3. Refreshed dashboard UI and added Edition/Subject/Category/Subcategory/Author/Publisher Books shortcuts. — ~60 min
+4. Compared and corrected taxonomy, Author and Publisher validation, images, deletion guards and relations. — ~120 min
+5. Passed 75 tests / 544 assertions on PHP 8.3 and 8.4; verified MySQL flows with rollback. Browser/staff-role QA remains. — ~45 min
+6. Consolidated documentation, removed two redundant docs and organized the user-assigned team task list. — ~20 min
+
+## Date: 2026-12-22
+
+- Completed product catalog fields and manual stock ledger implementation.
+- Added repeatable Specifications, existing-country dropdown and multiple Preview Pages, and hid Catalog Type and the Purchase sidebar menu.
+- Applied the local catalog schema migration and verified stock writes in a rolled-back MySQL transaction.
+- Passed 32 tests and 144 assertions on PHP 8.3.28 and 8.4.15. Browser visual checks remain pending due to Chrome tool access.
+
+## Date: 2026-12-21
+
+**ID:** BFT4
+
+project: TRSP E-commerce
+
+1. Tested POS orders with manual shipping (0 and a custom amount): totals, address, post code and bundle stock saved correctly. -30 min
+2. Switched local bKash to sandbox mode in the .env file, keeping the live keys commented out. -20 min
+3. Tested bKash sandbox payments -40 min
+4. Reviewed the roadmap, updated the current checkpoint and listed the next steps. -20 min
+5. correction product add system match royal old project system modify nassesary file - 2.5 hour
+
 ## Date: 2026-12-20
 
 **ID:** BFT4

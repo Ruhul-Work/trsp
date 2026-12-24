@@ -82,18 +82,7 @@
                                             </select>
                                         </div>
                                     </div>
-                                    <div class="col-lg-4 col-sm-6 col-12">
-                                        <div class="mb-3 add-product">
-                                            <label class="form-label">Product Type</label>
-                                            <select class="select" name="product_type" id="product_type">
-                                                <option value="book"
-                                                    {{ $product->product_type == 'book' ? 'selected' : '' }}>Book</option>
-                                                <option value="stationary"
-                                                    {{ $product->product_type == 'stationary' ? 'selected' : '' }}>
-                                                    Stationary</option>
-                                            </select>
-                                        </div>
-                                    </div>
+                                    <input type="hidden" name="product_type" id="product_type" value="{{ old('product_type', $product->product_type ?? 'book') }}">
                                     <div class="col-lg-4 col-sm-6 col-12">
                                         <div class="mb-3 add-product">
                                             <div class="add-newplus">
@@ -198,7 +187,7 @@
                                     <div class="col-lg-4 col-sm-6 col-12">
                                         <div class="mb-3 add-product">
                                             <label class="form-label">Published Year</label>
-                                            <input type="date" class="form-control" name="published_year"
+                                            <input type="text" class="form-control" name="published_year" placeholder="February 2026" maxlength="100"
                                                 value="{{ $product->published_year }}">
                                         </div>
                                     </div>
@@ -360,6 +349,7 @@
                                 </div>
                                 
                                 
+                            @include('backend.modules.product.catalog_fields', ['bundleCatalog' => true])
                             </div>
                         </div>
                     </div>
@@ -664,7 +654,7 @@
                     </div>
                 </div>
 
-                <div class="accordion-card-one accordion" id="accordionExampleFaq">
+                <div class="accordion-card-one accordion d-none" id="accordionExampleFaq">
                     <div class="accordion-item">
                         <div class="accordion-header" id="headingFaq">
                             <div class="accordion-button" data-bs-toggle="collapse" data-bs-target="#collapseFaq"
@@ -827,6 +817,8 @@
         </div>
 
     </form>
+
+    @include('backend.modules.product.tag_modal')
     <div class="modal fade" id="add-units-category">
         <div class="modal-dialog modal-dialog-centered custom-modal-two">
             <div class="modal-content">
@@ -885,6 +877,7 @@
     </div>
 @endsection
 @section('script')
+    @include('backend.modules.product.catalog_script')
     <style>
         .star-sign {
             color: red;
@@ -946,7 +939,7 @@
                 }
 
                 // Update the current price field
-                $('#current_price').val(currentPrice.toFixed(2));
+                $('#current_price').val(Math.round(currentPrice).toFixed(2));
             }
         }
 
@@ -1117,7 +1110,7 @@
                 //     $.each(files, function(index, file) {
                 //         var fileName = file.name;
                 //         var ext = fileName.split('.').pop().toLowerCase();
-                //         if (!(ext === 'jpeg' || ext === 'png' || ext === 'jpg' || ext === 'gif')) {
+                //         if (!(ext === 'jpeg' || ext === 'png' || ext === 'jpg' || ext === 'gif' || ext === 'webp')) {
                 //             isValid = false;
                 //             return false; // Exit the loop early if any file is invalid
                 //         }

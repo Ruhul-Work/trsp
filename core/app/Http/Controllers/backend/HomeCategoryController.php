@@ -837,7 +837,7 @@ class HomeCategoryController extends Controller
         $searchValue = $request->search['value'] ?? '';
 
         // Start building the query
-        $query = Review::query()
+        $query = Review::published()
             ->orderBy('created_at', 'desc');
 
         // Apply search filter if searchValue is provided

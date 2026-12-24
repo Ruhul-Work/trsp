@@ -1,13 +1,41 @@
 # TRSP Ecommerce Project Plan
 
+## Current checkpoint
+
+Book Management, Category/Subcategory/Child Category and Author/Publisher corrections are implemented. All master-list Books shortcuts reuse the current Product List. PHP 8.3.28 / 8.4.15 each passed 75 tests / 544 assertions, with local MySQL rollback/render verification. Browser, staff-role, public navigation and populated-order QA remain open.
+
+The next ready work is the QA checklist in ROADMAP. The user decides the next module, the worker and whether work is split; no task is allocated automatically. Best Selling/additional reports, gateway/courier, frontend redesign and the mobile API remain deferred.
+
+## Main documentation
+
+| Need | Main file |
+| --- | --- |
+| Overall scope and current status | This PROJECT_PLAN |
+| Work order / QA checkpoint | [ROADMAP](TRSP_ROADMAP.md) |
+| Confirmed behavior, reference comparisons and gaps | [MODULE_REQUIREMENTS](TRSP_MODULE_REQUIREMENTS.md) |
+| Dated implementation and test evidence | [WORK_LOG](../TRSP_WORK_LOG.md) |
+| Ready tasks and user-selected assignments | [TEAM_TASKS](../TRSP_TEAM_TASKS.md) |
+
+Follow [CODING_RULES](../TRSP_CODING_RULES.md). Existing database/upgrade/reference planning documents remain supporting material, consulted when relevant. Keep routine corrections in these main files instead of adding standalone notes. Update the daily summary only at day end when requested.
+
+## Confirmed delivery approach - 2026-12-23
+
+Old TRSP functionality in refarence/trsp is the baseline for feature matching. Implement confirmed behavior with the current project's architecture and coding conventions, improving maintainability, query efficiency and application responsiveness as each module is reviewed. Record each module's existing functionality, current coverage, gaps and agreed exclusions.
+
+The approved Book Management and catalog-master comparisons are implemented. Complete the remaining QA checklist, then the user will choose the next module and task assignment. Best Selling and additional reports remain later work.
+
+Frontend functionality will be reconciled with old TRSP in a later phase using a new design. A future ecommerce API must support a mobile app through reusable business services. Keep the API and frontend implementation priorities available for the next planning checkpoint.
+
 Project: TRSP - The Royal Scientific Publication  
 Purpose: Adapt the existing legacy Laravel ecommerce/admin panel into a publication-focused ecommerce system.
+
+Confirmed scope (2026-12-21): ecommerce administration, with manual stock entry recorded in `stocks` and stock deductions from manual/ecommerce sales. Purchase is to stay hidden; procurement and standalone warehouse inventory are outside the active scope. A separate POS stock-sync integration is not confirmed. `refarence/trsp/` is an ignored, local-only Book Management field/flow reference. The initial product stock/ledger implementation is completed with automated and local MySQL verification as of 2026-12-22. Browser and populated-order regression QA are the next catalog checks.
 
 Runtime baseline (2026-12-17): Laravel 13, PHP >= 8.3. The installed dependency set is verified on PHP 8.3.28 and 8.4.15. See [upgrade verification](TRSP_LARAVEL_13_UPGRADE.md) for scope and remaining business QA.
 
 This document is the living project plan. It is not final. Update it whenever module decisions, feature requirements, or business rules change.
 
-## Current Checkpoint - 2026-12-19
+## Historical Checkpoint - 2026-12-19
 
 Laravel 13 compatibility is implemented and login/warning resolution is user-confirmed. Product taxonomy/class-subject wiring, edition CRUD/linking, Website/POS source IDs, inline direct orders, spam Phase 1 and shared weight-based shipping are implemented with different levels of verification. Full post-upgrade MySQL order-flow QA remains the current focus; POS order-edit shipping remains legacy behavior.
 

@@ -1,6 +1,165 @@
 # TRSP Work Log
 
+## 2026-12-23 - Author/Publisher Comparison And Documentation Consolidation
+
+- Completed Author then Publisher comparison. Old Author name/photo/bio maps to current name/icon/description; current cover/status/slug/SEO extras remain. Inspected reference publication search uses seller User accounts, so the current Publisher CRUD is retained rather than presented as a direct copy of an absent standalone reference module.
+- Reused TaxonomyService for real WebP images, validation and transactional save/cleanup. Linked product/homepage records block deletion; Author/Publisher soft deletion keeps audit fields and images for restoration. Existing slugs remain when omitted on edit. No schema, route or permission grant was added.
+- Fixed Publisher products() from hasOne to hasMany and corrected both Author/Publisher inverse homepage pivot keys. Added Books counts/links and author_id/publisher_id Product List filters, preserving earlier shortcut behavior.
+- Repaired DataTable totals/filtering/pagination/export, escaped completed markup, eager creator loading, invalid encrypted-ID handling, author edit's duplicate DOM ID and punctuation-only slug generation.
+- New AuthorPublisherTest: 8 tests / 106 assertions. Full suite passed 75 tests / 544 assertions on PHP 8.4.15 and 8.3.28. Local MySQL/InnoDB save/WebP, homepage/product relations, deletion guards and shortcut render/preload passed inside a rolled-back transaction; no synthetic rows remained.
+- Consolidated the standalone Book Management and taxonomy correction notes into MODULE_REQUIREMENTS (behavior/comparison/gaps), ROADMAP (QA order) and this log (evidence), then removed the two redundant files and repaired links.
+- Final checks: PHP lint, Author/Publisher create/edit/list JavaScript syntax, Blade compilation and whitespace checks passed. Verified 29 local Markdown links with no missing targets; the two redundant docs and temporary verification script are absent.
+- Preserved historical verification: Book Management baseline 45 tests / 294 assertions on both PHP runtimes; layout follow-ups 27 / 252 and review-focused 5 / 55; taxonomy baseline 67 / 438 with its 11 / 98 new tests. All were scoped checks with browser QA outstanding, not full launch sign-off.
+- Team Tasks is now a concise ordered list. The user chooses assignments/splitting; no automatic future allocation or reassignment. AGENTS and coding guidance now prioritize the main docs and avoid one new file per correction.
+- Browser/staff-role/public navigation and populated-order regression checks remain open. No daily summary was updated.
+
+## 2026-12-23 - Category/Subcategory Reference Comparison And Corrections
+
+- Compared Category, Subcategory and Child Category fields/flows with old TRSP. Preserved current cover images, descriptions, type and SEO fields. Recorded reference presentation flags/meta_keywords as later scope decisions instead of altering homepage configuration.
+- Added reusable TaxonomyService for validated transactional saves, GD/WebP uploads, failed-save cleanup and after-commit cleanup of unused owned image files. Shared global upload helpers and unrelated modules were not changed.
+- Fixed child-parent ancestry validation, added Subcategory edit parent selection, and blocked parent/type changes that would invalidate existing child/product mappings.
+- Protected taxonomy deletion against descendant/product links (including pivots of soft-deleted products), homepage sections and offer category links. Bulk deletion validates tokens and checks all selected records before deleting within one transaction.
+- Corrected DataTable search totals, serial numbers, sort direction, all-row export queries, escaped output and legacy nested table-cell markup.
+- Extended Claude's completed Product List shortcut foundation with category_id/subcategory_id filters and labels. Added Books count/link columns to Category/Subcategory lists and the Subcategory products relation. Existing Edition/Subject behavior and its tests remain intact.
+- PHP 8.4.15 and PHP 8.3.28 each passed 67 tests / 438 assertions. New taxonomy tests: 11 / 98. PHP lint, JavaScript syntax, Blade compilation and whitespace checks passed.
+- Local MySQL/InnoDB save, image conversion, reparenting and bulk-deletion guards passed in a rolled-back transaction with no retained fixtures. Read-only MySQL product-page rendering verified shortcut labels/filter preload.
+- Initial upload-directory sandbox restrictions and a declined elevated full-suite request were resolved by isolating taxonomy image tests in private temporary folders. Final full suites ran in the sandbox.
+- Implementation claim released. Browser/staff-role/public-navigation QA remains pending; Author then Publisher is next. No daily-summary edit, schema migration or historical cleanup was performed. See docs/TRSP_MODULE_REQUIREMENTS.md#taxonomy.
+
+## 2026-12-23 - Edition/Subject Book-List Shortcuts
+
+- Task board: claimed and released by Claude Code. User approved reusing the existing product list instead of copying the old TRSP `single_edition_products` / `single_subject_products` pages.
+- Edition list: the Products column is now a "Books" button with the count, linking to `products.index?edition_id=<id>`. Subject list: new Products column (`withCount('products')`) with the same button linking to `products.index?subject_id=<id>`.
+- Product list: `ProductController::index()` reads optional `edition_id` / `subject_id`, ignores unknown IDs, and passes `listFilters` and `filterLabels` to the view. The view shows an info bar ("Showing products of Edition: ... / Subject: ...") with a "Show all products" link, and sends the filters with every DataTable request through the existing `window.AjaxDataTableFilters` hook. `ajaxIndex()` validates both as nullable integers and applies them through the new private `applyListFilters()` (edition by `products.edition_id`, subject through the `subjects` relation).
+- Also fixed in `ajaxIndex()`: the search branch counted rows after `skip/take`, so totals could drop to zero on later pages. Both branches now share one query; totals are counted before paging. Soft-deleted products and orphan pivot rows stay excluded.
+- No new route, so no new permission is needed; the existing product list permission applies.
+- Verification: PHP lint passed; new `ProductListShortcutTest` 7 tests / 24 assertions; full suite 56 tests / 340 assertions on PHP 8.3.28; Blade cache compiled. Read-only local MySQL render: edition 5 -> label "Edition: 2028", 4 rows; subject 2 -> "Subject: Bangla", 4 rows (one pivot row points to a missing product); unknown edition -> full list, no label.
+- Pending: browser check by the user (Edition list -> Books, Subject list -> Books, Show all products). DataTables `stateSave` may restore an earlier search text on the product list; clear the search box if a filtered list looks empty.
+
+## 2026-12-23 - Subcategory Slug Validation And Shared Team Workflow
+
+- Fixed Subcategory creation checking slug uniqueness against categories instead of subcategories. Duplicate subcategory slugs now receive standard 422 validation; category-only slug matches do not fail the slug rule. Slugs require strings of at most 255 characters, matching the existing column.
+- Kept existing edit behavior: changing a name preserves the stored slug, category and icon. No new editable slug field, schema change, historical cleanup or upload-helper rewrite was included.
+- Added separate SubcategoryValidationTest coverage: duplicate rejection before upload/insert, category-only matches, invalid/oversized slug values and existing edit preservation. The category-match test deliberately retains the missing-icon error to exercise validation without invoking the legacy external upload converter; full image-create browser QA remains pending.
+- PHP 8.4.15 and PHP 8.3.28 each passed 49 tests / 316 assertions. PHP lint and whitespace checks passed. Parallel runtime testing initially collided on shared compiled Blade cache; the failing PHP 8.3 suite passed when rerun alone.
+- Added TRSP_TEAM_TASKS.md and linked its coordination rules from AGENTS.md. Separate file ownership, task-specific tests, handoffs and serial shared-cache checks are recorded. Edition/Subject shortcuts are proposed for Claude, not marked started. Existing dashboard work-log updates and files were preserved.
+- Daily summary was not updated.
+
+## 2026-12-23 - Admin Dashboard UI Refresh
+
+- Request: modernize the admin dashboard design and visibility while keeping its functionality (parallel work: Codex handles a different module).
+- Scope: `backend/modules/dashboard/home.blade.php` and `vue_script.blade.php` only. `DashboardController::dashboard()`, `/api/dashboard`, the Vue data names and the six figures are unchanged. All new CSS is scoped to `.trsp-dash` in the view; shared theme CSS was not touched.
+- Layout: page header with date and quick actions (Add Sale -> `pos.index`, All Orders -> `orders.index`); six summary cards with Font Awesome icons and colour accents (Pending Orders links to `orders.pending`); chart panel; Recent Products and Low Stock panels with product images, prices, coloured stock badges (zero or below, under 5, otherwise) and loading/empty rows.
+- Chart: area chart with gradient; sales on the left axis and orders on the right axis so the orders line is readable next to taka values; month labels; shared tooltip with taka formatting.
+- Removed from the page: the global `* { font-family: Poppins }` override with its Google Fonts import (the dashboard now uses the same font as the rest of the panel) and the unused `vue-count-to@latest` script from unpkg.
+- Follow-up (user): the cards use the original PNG icons again (profits, shopping-bag, order, growth, pending, order-done) inside soft tinted rounded boxes, and the Low Stock count uses the original round badge that pulses between dark and red (`.stock-alert`, now scoped to `.trsp-dash` with a standard `@keyframes`). The colour-coded stock badge was removed. Second follow-up: icon background boxes and the coloured top stripe removed so the cards are plain white like the theme; badge reduced from 50px to 40px.
+- Verification: Blade cache compiled; the rendered dashboard script passed `node --check`. Browser visual check pending (user).
+- Findings, not changed: `/api/dashboard` is in `routes/api.php` without authentication, so anyone with the URL can read order and sales totals; moving it under the admin web middleware needs a decision. `todaySales` excludes statuses 5, 7, 8 (Completed is excluded, Return is included) while the other figures exclude 5, 6, 8.
+
+## 2026-12-23 - Stock, Reviews And Edition Linking Corrections Implemented
+
+- Completed the approved three-step sequence. Shared ledger totals include opening/signed adjustments; report dates limit entry-date movements while current balance stays all-time. Legacy products without history and virtual bundles retain quantities.
+- Repaired review routes/controller and DataTable CRUD/moderation. Existing reviews remain published; new customer reviews await approval. Public ratings/list/API/homepage use published records. Legacy API writes require Sanctum/admin/HasAccess. Applied the scoped review migration locally.
+- Reused Edition Linking for independent products and added older/main-edition navigation alongside newer-edition cards. Missing sort orders validate cleanly and optional titles default correctly.
+- PHP 8.4.15 and 8.3.28 each passed 45 tests / 294 assertions. Rolled-back local MySQL/InnoDB checks passed with no retained fixtures. PHP lint, JavaScript syntax and Blade compilation passed.
+- Browser QA, role permission checks and populated-order regressions remain pending. Whole-catalog live stock refresh was not invoked. No daily-summary edit or permission grant was made. See [full checkpoint](docs/TRSP_MODULE_REQUIREMENTS.md#book-management).
+
 Use this file to keep a human-readable history of decisions and implementation steps.
+
+## 2026-12-23 - Confirmed Old TRSP Matching And Future API Direction
+
+- User confirmed old TRSP is the functional reference for rebuilding approved behavior in the current project with improved structure, maintainability and performance.
+- Approved the immediate Stock Report/manual refresh, Book Reviews correction and Child Books/Edition Linking alignment sequence. Remaining module priorities will be agreed after this sequence. Best Selling and additional reports stay later.
+- Recorded later frontend reconciliation with a new design and the future mobile-app ecommerce API requirement. Shared business rules should remain reusable under the current MVC/service conventions.
+- Updated the project plan, roadmap, module decisions, coding rules and agent guidance. This checkpoint records scope and order. The application corrections remain pending and no new application tests were run for these documentation edits.
+
+## 2026-12-23 - Reference Book Management Menu Review
+
+- Compared all eight reference menus with current routes, controllers, models and views. Recorded the detailed mapping in TRSP_EXISTING_PANEL_INVENTORY.md.
+- Child Books links separately stocked products under a parent and supports related edition navigation. Current Edition Linking provides the closest existing flow. Review the desired all/older-edition navigation before introducing additional parent/child structures.
+- All Books, Tag master, Edition master and Subject master have current implementations. Dedicated Best Selling and Low Stock admin views are incomplete, while edition-specific and subject-specific admin book-list shortcuts are absent.
+- Book Reviews needs route/controller and product moderation repairs. Current website rating/comment submission exists, while the generic admin review flow has missing routed methods.
+- Found a remaining stock consistency gap in the active Stock Report aggregation and Update Stocks endpoint. They omit initial/adjustment and can overwrite available product quantities. The queued recalculation was corrected earlier, while this separate path still requires correction.
+- This was a static review. No application code or business data was changed, no stock refresh was invoked and no new runtime tests were run. Daily summaries remain deferred until the user requests the end-of-day update.
+
+## 2026-12-23 - Hidden FAQ Section And Inline Tag Creation
+
+- Follow-up styling matched Tags Add New to Category using add-newplus, the small plus-circle icon and an underline-free link. The user requested daily summaries only once at day end on request. This workflow is recorded in AGENTS.md, while technical/planning updates continue per task. PHP lint, Blade compilation and the PHP 8.4.15 suite passed with 37 tests / 196 assertions.
+
+- Hid Product FAQ & YouTube Videos on normal/bundle create/edit using the existing d-none utility. Existing fields remain in their product forms, preserving their submitted values and saved content.
+- Replaced the Tags Add New navigation link with a Bootstrap modal matching the category modal pattern. The shared modal is included outside each main product form.
+- Modal creation uses the existing protected tags.store endpoint through AJAX. Its additive response now includes tag id/text. Successful creation selects the new tag alongside existing selections, closes the modal and resets its fields. Validation errors stay inside the modal and the product form remains available.
+- No new route, permission grant or schema change was needed. The existing standalone Tag CRUD response remains compatible.
+- PHP lint, JavaScript syntax checking and Blade compilation passed. PHP 8.3.28 and 8.4.15 each passed 37 tests / 196 assertions. Browser modal open/save/error and FAQ visibility checks remain pending under the recorded Chrome access limitation.
+
+## 2026-12-23 - Tag Management And Multiple Product Tags
+
+- Inspected reference Tag CRUD, product tags selection and product_tag mapping. TRSP had the tags table and legacy blog_tag references, but no Tag model, admin CRUD or product relation.
+- Reused tags with soft-delete and audit fields and added product_tag with unique product/tag pairs. Added the Tag Management sidebar entry, DataTable list, create/edit forms, single/bulk deletion and paginated search.
+- Normal/bundle create/edit now use AJAX Select2 multiple selection from saved tag IDs. Selected values preload on edit and clearing all selections persists correctly. Add New opens the master form in a separate tab.
+- Product-tag syncing shares the product transaction and locks selected tags before assignment. Invalid, repeated or deleted tag IDs are rejected. Referenced tags, including historical/orphan pivot links, are protected against deletion. A blocked bulk delete rolls back earlier deletions in that batch.
+- Preserved the legacy products.product_tags text and blog_tag data. Earlier text is shown as retained information on edit. No automatic historical text-to-master backfill was run.
+- Applied only the two dated tag migrations locally. The server default created the new pivot as MyISAM, so the follow-up migration ensures InnoDB and both foreign keys. Local rolled-back verification checked persistence, edit preload, clearing, legacy preservation, delete protection, engines and foreign keys.
+- Retained HasAccess on all nine new routes. Non-super-admin access requires configuring permission records through the existing Permissions UI and assigning them through the existing user permission workflow. No user/role grants were changed.
+- Permission URI groups are backend/tags plus backend/tags/ajax for list, backend/tags/create plus backend/tags/store for create, backend/tags/edit/{id} plus backend/tags/update/{id} for edit, backend/tags/delete/{id} plus backend/tags/all-delete for delete, and backend/tags/search for product selector search.
+- PHP 8.3.28 and 8.4.15 each passed 37 tests / 193 assertions. Changed PHP files passed lint, JavaScript syntax checking and Blade compilation passed. Browser visual verification remains pending under the previously recorded Chrome access limitation.
+
+## 2026-12-23 - Preview Pages Drag And Drop And Specification Delete Control
+
+- Checked the reference Book Management Pages field and this panel's Thumb Image control. Preview Pages now has a shared drag-and-drop upload area, Add Images button and individual image cards in normal/bundle create/edit.
+- Click selection and dropped files accumulate in one selected list. Each card has its own remove button. Removing any selected image updates the submitted FileList, including the first image. Invalid formats, files over 2 MB and selections over 30 images show an inline error while preserving the current valid selection.
+- New previews use the existing uploader CSS with scoped overrides for 140 by 160 pixel cards. Saved preview pages display separate cards. Existing edit replacement behavior and backend validation remain in effect.
+- Specifications now uses a round icon-only delete button with an accessible label. Existing Add/Remove behavior is retained.
+- JavaScript syntax checking, changed test-file PHP lint, Blade compilation and the PHP 8.4.15 suite passed with 32 tests / 146 assertions. Browser inventory reported an unavailable browser host, and native Google Chrome control was not approved. Visual and interactive drag/drop checks remain pending.
+- Updated the daily work log for 2026-12-23. No new database migration was needed for these UI changes.
+
+## 2026-12-22 - Product Catalog Implementation And Form Corrections
+
+- Implemented reference classifications, publication year text, subtitle, exam year, Royal ID, optional unique SKU, country origin, tags, meta keywords, specifications, return policy and per-product website quantity limits. Existing additional publication fields, taxonomy, editions, FAQ, videos and payment restrictions are retained.
+- Applied the user's form corrections to normal and bundle create/edit. Catalog Type is a hidden field preserving the existing kind, with Book as the create default. Specifications have Add/Remove rows and store a JSON list in the existing new TEXT column while supporting earlier newline text. Country Origin lists existing countries and preserves an unchanged historical value after a country rename.
+- Preview Pages accepts multiple JPEG/PNG/GIF/WebP images. Create and replacement-edit tests upload two images. New page uploads replace current pages, with that behavior stated in the form. Old image deletion waits for commit and failed saves clean up new files. Product uploads use the installed Intervention GD driver.
+- Product, relations, edition selection and stock writes now use a transaction. Opening stock creates an initial ledger movement and manual edits create signed adjustments. An unchanged stock input preserves sales made while a form was open. A stale deliberate stock adjustment returns validation errors and rolls back the edit.
+- Recalculation now includes initial, adjustment, purchase, sale and return, excludes deleted movements, and handles an empty active ledger as zero. Pending markers are consumed under transaction locks. No bulk historical stock correction was run.
+- Base prices use whole-taka rounding consistently. Product minimum/maximum quantities are checked in cart updates, checkout, direct orders and direct shipping. A product maximum overrides the website default, and blank maximum uses the website default.
+- Completed the earlier Purchase visibility decision by hiding its sidebar menu. Legacy Purchase routes, records and implementation remain available.
+- Applied only `2026_12_21_120000_extend_product_catalog_fields` on local MySQL. The SQL companion is an alternative deployment method and was not run locally. Publication text and catalog additions require an explicit data-preserving rollback migration.
+- Verification passed on PHP 8.3.28 and 8.4.15 with 32 tests and 144 assertions on each runtime. Changed PHP files passed lint, Blade caching passed, and a rolled-back local MySQL check verified initial 17 plus adjustment -5 equals product/ledger 12, publication text and rounded pricing.
+- Browser visual verification remains pending because the tool could not obtain approval to control Google Chrome. Next checks cover normal/bundle create/edit layout, specification Add/Remove, country selection, multiple-page selection, and populated website/POS order regressions. Gateway, courier and final report reviews remain deferred.
+
+## 2026-12-21 - Local Reference Ignored And Ecommerce Stock Scope Clarified
+
+- Request: Exclude the local reference project from Git, inspect its Book Management as a field/flow reference and record the clarified ecommerce/manual-stock model.
+- Git: Added `/refarence/` to root `.gitignore`. No reference paths were already tracked, so no index removal was needed. Normal Git add/status excludes the directory; the reference files were not modified or staged.
+- Reference review: Followed `refarence/trsp/core/routes/admin.php` to ProductController create/store and `backend/products/create.blade.php` (Add Books), plus product stock edit/update. The reference writes entered stock to the product. TRSP additionally requires a corresponding `stocks` ledger record, so its logic must be adapted rather than copied.
+- Confirmed direction: This is ecommerce administration; Purchase stays hidden and no procurement/standalone inventory system is required. Product opening/manual stock is recorded in `stocks`; manual/ecommerce sale deductions use the same ledger. This replaces the earlier assumption of stock synchronization from a separate POS system.
+- Current gap: TRSP's create stock input/assignment are commented out, while edit can write product stock directly. `ProcessStockUpdatesJob` currently ignores `initial`/`adjustment` types. Reconcile these paths before implementing manual stock and keep historical movements intact.
+- Documents: Updated AGENTS.md and the decision, requirements, roadmap, backlog, project/database/dependency plans and panel inventory. Purchase visibility and product/stock logic have not been changed by this task.
+- Verification: `git check-ignore` confirms nested reference code is ignored; tracked reference files = 0 and reference status entries = 0. All 12 planning Markdown documents passed local-link and table-column checks. No application execution, reference-project execution, migration or database write was performed.
+
+## 2026-12-21 - Purchase Panel Background Matched To POS
+
+- Correction: The user wanted the POS pattern: colored containers behind white inputs, not color directly on the inputs.
+- Change: Compared the active POS create view's `pos-card-bg` filter card and `selling-info` container with Purchase create. Removed the direct input/Select2 tint and focus overrides; applied the existing POS pale blue (`#e4f6ff`) to the Purchase filter card and Shipping/Discount/Packing container only. The main page and totals retain their neutral backgrounds.
+- Scope: Purchase create styling only; no form values, JavaScript, payment or purchase-save logic changed.
+- Verification: Blade compilation passed; PHPUnit passed (18 tests / 42 assertions) on PHP 8.4.15. Browser appearance remains to be checked.
+
+## 2026-12-21 - Purchase Inputs Tint And Missing Controls Investigation
+
+- Request: Lightly tint the left filter inputs and right input area, and investigate the missing Purchase controls.
+- UI: Added page-scoped pale blue-grey backgrounds to the publisher/category Select2 fields, product search and right-side shipping/discount/packing/date/note inputs. The rest of the page stays neutral; no shared CSS or save logic was changed.
+- Supplier finding: `Supplier`, the suppliers migration, `Purchase::supplier()` and nullable `purchases.supplier_id` exist, but no active Supplier controller/routes or purchase supplier selection/save wiring were found. The Publications filter selects a publisher for product search, not a supplier. This is an incomplete integration, not a CSS-hidden supplier field.
+- Payment finding: The create button/summary are explicitly hidden by `d-none`; the payment modal, AJAX handlers and `purchaseTransactions()` save path already exist. Edit and Transactions pages expose payment controls. Purchase create does not reset/isolate the shared `payment_details` session before its save path consumes it, so merely revealing the button would not address the payment-session boundary.
+- Admin note finding: Create/edit have the textarea, the database column and model field exist, but both store/update omit validation and assignment of `admin_note`.
+- History: The hidden controls and omitted supplier/note assignments are already present in the initial tracked version; no recorded decision explaining those omissions was found. Do not treat an inferred reason as a confirmed requirement.
+- Verification: Blade compilation passed and PHPUnit passed (18 tests / 42 assertions) on PHP 8.4.15. Browser appearance remains to be checked. Supplier/payment/note behavior is reviewed only; no purchase/database write was performed.
+
+## 2026-12-21 - Purchase Create Interface Review
+
+- Request: Review the existing Purchase create interface for missing elements and remove the colored background.
+- Scope: Remove the page's green/blue background styling and reveal the existing Shipping, Discount and Packing inputs hidden by `opacity: 0`, which left an empty blue panel. Retain the existing layout and calculation/save flow.
+- Review findings: The create-page Payment button/summary are hidden with `d-none`; supplier selection is absent; the Admin note input is present but `PurchaseController::store()` does not assign it. These functional follow-ups are not implemented as part of the visual change.
+- Implementation: Only `purchase/create.blade.php` changed. Page-scoped overrides remove inherited green/blue and summary-panel backgrounds without editing shared theme CSS; the existing Shipping/Discount/Packing row is visible again.
+- Verification: Blade compilation passed and PHPUnit passed (18 tests / 42 assertions) on PHP 8.4.15. Browser appearance and purchase-save QA remain to be checked; no purchase was submitted during this change.
 
 ## 2026-12-21 - QA: POS Manual Shipping; Local bKash Switched To Sandbox
 

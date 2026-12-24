@@ -1,6 +1,27 @@
 # TRSP Database Master Plan
 
+## Book review moderation applied locally 2026-12-23
+
+Migration 2026_12_23_130000 is Ran locally. reviews, products, stocks, pending_stock_updates and edition group tables were verified as InnoDB before rolled-back integration checks. Synthetic review moderation/edition navigation passed with no retained fixtures. The companion SQL was not executed. No additional edition/stock schema was required. See [verification](TRSP_MODULE_REQUIREMENTS.md#book-management).
+
+Extend reviews with status default 1 to preserve existing publication, nullable audit fields and deleted_at. New customer submissions explicitly use status 0 until published by an admin. Soft deletion preserves review/homepage-link history. No historical content cleanup or stock backfill is included. Verify target schema before the scoped migration.
+
+## Product tag master applied locally 2026-12-23
+
+Reuse tags(id, name, timestamps). Add nullable created_by, updated_by, deleted_by and deleted_at. Add product_tag with a unique product_id/tag_id pair, indexed tag_id and timestamps. Preserve blog_tag and products.product_tags. Product tags are synced transactionally when the new selector is submitted. No historical text backfill or permission assignment is included. The 120000 tag management and 120100 transaction migrations are applied locally. The follow-up corrects the MyISAM server default for the new relation table, ensures tags/product_tag use InnoDB and verifies both foreign keys. SQL companions remain alternative deployment artifacts. A rolled-back local check verified save, edit preload, clearing, deletion protection and legacy text preservation.
+
+## Product catalog schema applied locally 2026-12-22
+
+Add `classification`, `subtitle`, `exam_year`, `royal_id`, nullable unique `sku`, `min_order_qty` default 1, nullable `max_order_qty`, `specifications`, `return_policy`, `product_tags`, `meta_keywords` and `country_origin` to products. Change `published_year` to nullable VARCHAR(100), preserving existing values. Use the dated catalog migration or its companion SQL once per database. Local migration applied on 2026-12-22. The SQL alternative was not executed locally. Specifications store a JSON list in TEXT and retain compatibility with earlier newline text. Country origin stores the selected existing country name. Rollback requires an explicit migration preserving publication/catalog data. No historical stock reset or backfill is included. Existing `stocks` initial/adjustment movement types support manual entries without a new table.
+
 Purpose: Create one working master list of database tables so TRSP can reuse the legacy schema, adjust important existing tables, and add new tables in a cleaner way before module-by-module development starts.
+
+## Ecommerce Stock Scope - 2026-12-21
+
+- Implemented and verified locally on 2026-12-22. Manually supplied opening/product stock creates a corresponding `stocks` record. Manual sales and ecommerce orders use that same ledger for deductions; product available stock stays consistent with it.
+- Reuse existing `products`, `stocks` and stock-update plumbing where possible. The migration defines `initial`, `adjustment`, `sale`, `purchase` and `return` types, but the revised recalculation includes all five types, excludes deleted movements and resets an empty active ledger to zero. A rolled-back local InnoDB check verified initial 17 and adjustment -5 produce product/ledger 12.
+- Legacy purchase movements/data must not disappear from stock totals just because the Purchase UI is hidden. No table deletion, stock reset, historic backfill or new migration is authorized by this documentation change.
+- Purchase/procurement/standalone warehouse workflows are out of active scope; manual opening stock is not a supplier purchase. No external POS stock synchronization is confirmed.
 
 This document is for database planning, not final SQL. The current panel already has many working tables. Those should remain reusable. New TRSP tables should be added with better relation, index, and foreign key discipline so the schema does not become more messy over time.
 

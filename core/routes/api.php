@@ -40,11 +40,11 @@ Route::get('/category-all', [HomeCategoryController::class, 'viewHomeCategory'])
 Route::post('/home-category-store', [HomeCategoryController::class, 'store']);
 Route::get('/category-destroy/{id}', [HomeCategoryController::class, 'categoryDestroy']);
 // review section routes
-Route::post('/store-review', [ReviewController::class, 'storeReview']);
+Route::post('/store-review', [ReviewController::class, 'storeReview'])->middleware(['auth:sanctum', 'admin', 'HasAccess']);
 Route::get('/all-review', [ReviewController::class, 'allReviews']);
-Route::get('/single-review-edit/{id}', [ReviewController::class, 'singleReview']);
-Route::post('/review-update/{id}', [ReviewController::class, 'reviewUpdate']);
-Route::get('/review-destroy/{id}', [ReviewController::class, 'reviewDestroy']);
+Route::get('/single-review-edit/{id}', [ReviewController::class, 'singleReview'])->middleware(['auth:sanctum', 'admin', 'HasAccess']);
+Route::post('/review-update/{id}', [ReviewController::class, 'reviewUpdate'])->middleware(['auth:sanctum', 'admin', 'HasAccess']);
+Route::get('/review-destroy/{id}', [ReviewController::class, 'reviewDestroy'])->middleware(['auth:sanctum', 'admin', 'HasAccess']);
 // geolocation api
 Route::get('/country-list', [CountryCityController::class, 'countryList']);
 Route::get('/single-country-edit/{id}', [CountryCityController::class, 'singleCountry']);

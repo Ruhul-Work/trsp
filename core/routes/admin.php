@@ -31,12 +31,25 @@ use App\Http\Controllers\backend\SliderController;
 use App\Http\Controllers\backend\SpamOrderController;
 use App\Http\Controllers\backend\SubcategoryController;
 use App\Http\Controllers\backend\SubjectController;
+use App\Http\Controllers\backend\TagController;
 use App\Http\Controllers\backend\UserController;
 use App\Http\Controllers\backend\VariantController;
 use App\Http\Controllers\PlaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('backend')->middleware(['auth', 'admin', 'HasAccess'])->group(function () {
+
+    Route::group(['prefix' => 'tags'], function () {
+        Route::get('/', [TagController::class, 'index'])->name('tags.index');
+        Route::post('/ajax', [TagController::class, 'ajaxIndex'])->name('tags.ajax.index');
+        Route::get('/create', [TagController::class, 'create'])->name('tags.create');
+        Route::post('/store', [TagController::class, 'store'])->name('tags.store');
+        Route::get('/edit/{id}', [TagController::class, 'edit'])->whereNumber('id')->name('tags.edit');
+        Route::post('/update/{id}', [TagController::class, 'update'])->whereNumber('id')->name('tags.update');
+        Route::get('/delete/{id}', [TagController::class, 'destroy'])->whereNumber('id')->name('tags.destroy');
+        Route::get('/all-delete', [TagController::class, 'destroyAll'])->name('tags.destroy.all');
+        Route::get('/search', [TagController::class, 'search'])->name('tags.search');
+    });
 
     Route::group(['prefix' => 'authors'], function () {
         // Route for listing authors
@@ -667,8 +680,6 @@ Route::prefix('backend')->middleware(['auth', 'admin', 'HasAccess'])->group(func
         Route::post('/edit', [ReviewController::class, 'editStore'])->name('review.update');
         // Route for updating author status (e.g., active or inactive)
         Route::post('/status', [ReviewController::class, 'updateStatus'])->name('review.updateStatus');
-        // Route for deleting a single author (alternative to the delete route with ID in URL)
-        Route::get('/delete/{id}', [ReviewController::class, 'destroy'])->name('review.destroy');
         // Route for deleting multiple authors at once
         Route::get('/all-delete', [ReviewController::class, 'destroyAll'])->name('review.all.delete');
         Route::get('/search', [ReviewController::class, 'authorSearch'])->name('review.search');
@@ -789,7 +800,8 @@ Route::prefix('backend')->middleware(['auth', 'admin', 'HasAccess'])->group(func
 
 });
 
-Route::get('/stocks/update', [StockController::class, 'triggerStockUpdate'])->name('trigger.stocks.update');
+Route::post('/stocks/update', [StockController::class, 'triggerStockUpdate'])
+    ->middleware(['auth', 'admin', 'HasAccess'])->name('trigger.stocks.update');
 
 Route::post('/places/cities', [PlaceController::class, 'getCitiesByCountry'])->name('places.cities');
 Route::post('/places/upazilas', [PlaceController::class, 'getUpazilasByCity'])->name('places.upazilas');

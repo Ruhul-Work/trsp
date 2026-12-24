@@ -48,6 +48,17 @@
                             <div class="accordion-body">
                                 <div class="row">
                                     <div class="col-lg-6 col-sm-6 col-12">
+                                        <div class="mb-3 add-product" id="subcategory-parent-field">
+                                            <label class="form-label" for="subcategory-parent">Category <span class="star-sign">*</span></label>
+                                            <select class="form-control" id="subcategory-parent" name="category_id" required style="width: 100%">
+                                                @if ($category)
+                                                    <option value="{{ $category->id }}" selected>{{ $category->name }}</option>
+                                                @endif
+                                            </select>
+                                            <small class="text-muted">Parent changes are blocked while products or child categories use this subcategory.</small>
+                                        </div>
+                                    </div>
+                                    <div class="col-lg-6 col-sm-6 col-12">
                                         <div class="mb-3 add-product">
                                             <label class="form-label">Name <span
                                                     class="star-sign">*</span></label>
@@ -231,12 +242,43 @@
             font-weight: bold;
         }
 
+        #subcategory-parent-field {
+            position: relative;
+            min-width: 0;
+        }
+
+        #subcategory-parent-field .select2-container {
+            min-width: 0 !important;
+            max-width: 100%;
+        }
+
     </style>
     <script src="{{asset('theme/admin/assets/plugins/fileupload/spartan-multi-image-picker-min.js')}}"
             type="text/javascript"></script>
     <script>
 
         $(document).ready(function () {
+            $('#subcategory-parent').select2({
+                width: '100%',
+                dropdownParent: $('#subcategory-parent-field'),
+                placeholder: 'Search category',
+                ajax: {
+                    url: '{{ route('categories.search') }}',
+                    dataType: 'json',
+                    delay: 250,
+                    data: function (params) {
+                        return { q: params.term || '' };
+                    },
+                    processResults: function (data) {
+                        return { results: data };
+                    },
+                    error: function (xhr, status) {
+                        if (status !== 'abort') {
+                            Swal.fire({ icon: 'error', text: 'Unable to load categories. Check your category-search permission.' });
+                        }
+                    }
+                }
+            });
 
 
             $('.remove-files').on('click', function () {

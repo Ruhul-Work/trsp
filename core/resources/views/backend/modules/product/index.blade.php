@@ -60,7 +60,19 @@
         </div>
 
     </div>
-      
+
+    {{-- Shown when the list was opened from the Edition or Subject list shortcut --}}
+    @if (!empty($filterLabels))
+        <div class="alert alert-info d-flex flex-wrap align-items-center justify-content-between gap-2 py-2">
+            <span>
+                <i class="fa fa-filter me-1"></i>
+                Showing products of <strong>{{ implode(' / ', $filterLabels) }}</strong>
+            </span>
+            <a href="{{ route('products.index') }}" class="btn btn-sm btn-light">
+                <i class="fa fa-times me-1"></i>Show all products
+            </a>
+        </div>
+    @endif
 
     <div class="card ">
 
@@ -111,6 +123,8 @@
 @section('script')
     <script>
         var AJAX_URL = '{{ route('products.ajax.index') }}';
+        // Edition / Subject shortcut filters, sent with every DataTable request (see include/scripts.blade.php).
+        window.AjaxDataTableFilters = @json((object) ($listFilters ?? []));
 
         $(document).ready(function () {
 

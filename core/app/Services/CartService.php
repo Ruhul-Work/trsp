@@ -3,6 +3,7 @@ namespace App\Services;
 
 use App\Models\Product;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Validation\ValidationException;
 
 class CartService
 {
@@ -65,6 +66,9 @@ class CartService
 
     public function addToCart($productId, $quantity)
     {
+        if (filter_var($quantity, FILTER_VALIDATE_INT) === false || (int) $quantity < 1) {
+            throw ValidationException::withMessages(['quantity' => 'Quantity must be a positive integer.']);
+        }
          
         
         $product = Product::with('authors')->find($productId);
@@ -89,8 +93,9 @@ class CartService
 
         $cartItems = $this->getCart() ?? [];
 
-        $maxQuantity  = (int) get_option('max_order');
+        $maxQuantity = $product->maximumOrderQuantity();
         $existingItem = $this->getCartItem($productId);
+        $this->validateProductQuantity($product, ($existingItem['quantity'] ?? 0) + $quantity, false);
 
         // If the product already exists in the cart, calculate the new quantity
         if ($existingItem) {
@@ -130,8 +135,27 @@ class CartService
 
     }
 
+    public function validateProductQuantity(Product $product, $quantity, bool $checkMaximum = true): void
+    {
+        $minimum = $product->minimumOrderQuantity();
+        $maximum = $product->maximumOrderQuantity();
+
+        if (filter_var($quantity, FILTER_VALIDATE_INT) === false || (int) $quantity < $minimum) {
+            throw ValidationException::withMessages([
+                'quantity' => "The minimum order quantity for {$product->english_name} is {$minimum}.",
+            ]);
+        }
+
+        if ($checkMaximum && (int) $quantity > $maximum) {
+            throw ValidationException::withMessages([
+                'quantity' => "The maximum order quantity for {$product->english_name} is {$maximum}.",
+            ]);
+        }
+    }
+
     public function createProductCartItem(Product $product, int $quantity): array
     {
+        $this->validateProductQuantity($product, $quantity);
         $product->loadMissing(['authors', 'publisher']);
 
         return $this->createCartItem($product, $quantity, calculateDiscount($product));
@@ -191,11 +215,8 @@ class CartService
         Session::forget('couponId');
         Session::forget('couponDiscount');
 
-        $maxQuantity = get_option('max_order');
-
-        if ($quantity > $maxQuantity) {
-            throw new \Exception("আপনি একসাথে সর্বোচ্চ অনুমোদিত পরিমাণ ($maxQuantity) ইউনিট ক্রয় করতে পারবেন .");
-        }
+        $product = Product::findOrFail($productId);
+        $this->validateProductQuantity($product, $quantity);
 
         $cartItems = $this->getCart();
 

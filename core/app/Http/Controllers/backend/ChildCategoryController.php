@@ -3,14 +3,18 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
+use App\Services\TaxonomyService;
 use App\Models\Category;
 use App\Models\ChildCategory;
 use App\Models\Subcategory;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class ChildCategoryController extends Controller
 {
+    public function __construct(private TaxonomyService $taxonomy)
+    {
+    }
+
     public function index()
     {
         return view('backend.modules.childcategory.index');
@@ -20,13 +24,13 @@ class ChildCategoryController extends Controller
     {
         $columns = ['id'];
 
-        $draw = $request->draw;
-        $row = $request->start;
-        $rowperpage = $request->length;
-        $columnIndex = $request->order[0]['column'];
+        $draw = (int) $request->input('draw', 0);
+        $row = max(0, (int) $request->input('start', 0));
+        $rowperpage = (int) $request->input('length', 10);
+        $columnIndex = (int) $request->input('order.0.column', 0);
         $columnName = !empty($columns[$columnIndex]) ? $columns[$columnIndex] : $columns[0];
-        $columnSortOrder = $request->order[0]['dir'];
-        $searchValue = $request->search['value'];
+        $columnSortOrder = $request->input('order.0.dir') === 'asc' ? 'asc' : 'desc';
+        $searchValue = (string) $request->input('search.value', '');
 
         $query = ChildCategory::with(['category:id,name', 'subcategory:id,name']);
 
@@ -46,39 +50,39 @@ class ChildCategoryController extends Controller
         $totalRecords = ChildCategory::count();
         $totalDisplayRecords = $query->count();
 
-        $records = $query->orderBy($columnName, $columnSortOrder)
-            ->skip($row)
-            ->take($rowperpage)
-            ->get();
+        $query->orderBy($columnName, $columnSortOrder);
+        if ($rowperpage !== -1) {
+            $query->skip($row)->take(max(1, min(5000, $rowperpage)));
+        } else {
+            $row = 0;
+        }
+        $records = $query->get();
 
         $allData = [];
 
         foreach ($records as $key => $childCategory) {
             $data = [];
 
-            $data[] = '<td>
-            <label class="checkboxs">
+            $data[] = '<label class="checkboxs">
                 <input type="checkbox" class="checked-row" data-value="' . $childCategory->id . '">
                 <span class="checkmarks"></span>
-            </label>
-        </td>';
+            </label>';
 
-            $data[] = ++$key;
+            $data[] = $row + $key + 1;
             $data[] = e(optional($childCategory->category)->name ?? '-');
             $data[] = e(optional($childCategory->subcategory)->name ?? '-');
 
             $data[] = '<div class="productimgname">
     <a href="javascript:void(0);" class="product-img stock-img">
-        <img src="' . image($childCategory->icon) . '" alt="icon">
+        <img src="' . e(image($childCategory->icon)) . '" alt="icon">
     </a>
     <a href="javascript:void(0);">' . e($childCategory->name) . '</a>
 </div>';
 
-            $data[] = '<td>
+            $data[] = '
             <a class="product-img">
-            <img src="' . image($childCategory->cover_image) . '" alt="cover_image" style="height: 50px!important;">
-            </a>
-            </td>';
+            <img src="' . e(image($childCategory->cover_image)) . '" alt="cover_image" style="height: 50px!important;">
+            </a>';
 
             $data[] = e($childCategory->description);
             $data[] = '<span class="badge changeStatus ' . ($childCategory->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" style="cursor:pointer;" data-childcategory-id="' . $childCategory->id . '">' . ($childCategory->status == 1 ? 'Active' : 'Inactive') . '</span>';
@@ -114,39 +118,9 @@ class ChildCategoryController extends Controller
 
     public function store(Request $request)
     {
-        $request->validate([
-            'category_id' => ['required', Rule::exists('categories', 'id')],
-            'subcategory_id' => ['required', Rule::exists('subcategories', 'id')],
-            'name' => 'required|string|max:191',
-            'slug' => 'required|string|max:191|unique:child_categories,slug',
-            'icon' => 'required|image|mimes:jpeg,png,jpg|max:2048',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'meta_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'status' => 'nullable|in:0,1',
-            'description' => 'nullable',
-            'meta_title' => 'nullable|string|max:191',
-            'meta_description' => 'nullable',
-        ]);
+        $this->taxonomy->save($request, 'childcategory');
 
-        $childCategory = new ChildCategory();
-        $childCategory->category_id = $request->category_id;
-        $childCategory->subcategory_id = $request->subcategory_id;
-        $childCategory->name = $request->name;
-        $childCategory->slug = $request->slug;
-        $childCategory->description = $request->description;
-        $childCategory->status = $request->status ?? 1;
-        $childCategory->icon = uploadImage($request->file('icon'), 'childcategory/icons');
-        $childCategory->cover_image = $request->hasFile('cover_image')
-            ? uploadImage($request->file('cover_image'), 'childcategory/cover_images')
-            : null;
-        $childCategory->meta_title = $request->meta_title;
-        $childCategory->meta_description = $request->meta_description;
-        $childCategory->meta_image = $request->hasFile('meta_image')
-            ? uploadImage($request->file('meta_image'), 'childcategory/meta_images')
-            : null;
-        $childCategory->save();
-
-        return response()->json(['message' => 'Child category added successfully'], 200);
+        return response()->json(['message' => 'ChildCategory added successfully'], 200);
     }
 
     public function edit($id)
@@ -160,127 +134,29 @@ class ChildCategoryController extends Controller
 
     public function update(Request $request, $id)
     {
-        $request->validate([
-            'category_id' => ['required', Rule::exists('categories', 'id')],
-            'subcategory_id' => ['required', Rule::exists('subcategories', 'id')],
-            'name' => 'required|string|max:191',
-            'slug' => [
-                'required',
-                'string',
-                'max:191',
-                Rule::unique('child_categories', 'slug')->ignore($id),
-            ],
-            'icon' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'meta_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'status' => 'nullable|in:0,1',
-            'description' => 'nullable',
-            'meta_title' => 'nullable|string|max:191',
-            'meta_description' => 'nullable',
-        ]);
+        $this->taxonomy->save($request, 'childcategory', (int) $id);
 
-        $childCategory = ChildCategory::findOrFail($id);
-
-        $previousIcon = $childCategory->icon;
-        $previousCoverImage = $childCategory->cover_image;
-        $previousMetaImage = $childCategory->meta_image;
-
-        if ($request->hasFile('icon')) {
-            $childCategory->icon = uploadImage($request->file('icon'), 'childcategory/icons');
-
-            if ($previousIcon && file_exists($previousIcon)) {
-                unlink($previousIcon);
-            }
-        }
-
-        if ($request->hasFile('cover_image')) {
-            $childCategory->cover_image = uploadImage($request->file('cover_image'), 'childcategory/cover_images');
-
-            if ($previousCoverImage && file_exists($previousCoverImage)) {
-                unlink($previousCoverImage);
-            }
-        }
-
-        if ($request->hasFile('meta_image')) {
-            $childCategory->meta_image = uploadImage($request->file('meta_image'), 'childcategory/meta_images');
-
-            if ($previousMetaImage && file_exists($previousMetaImage)) {
-                unlink($previousMetaImage);
-            }
-        }
-
-        $childCategory->category_id = $request->category_id;
-        $childCategory->subcategory_id = $request->subcategory_id;
-        $childCategory->name = $request->name;
-        $childCategory->slug = $request->slug;
-        $childCategory->description = $request->description;
-        $childCategory->status = $request->status ?? 1;
-        $childCategory->meta_title = $request->meta_title;
-        $childCategory->meta_description = $request->meta_description;
-        $childCategory->save();
-
-        return response()->json(['message' => 'Child category updated successfully'], 200);
+        return response()->json(['message' => 'ChildCategory updated successfully'], 200);
     }
 
     public function destroy($id)
     {
-        $childCategory = ChildCategory::findOrFail($id);
+        ChildCategory::findOrFail($id);
+        $this->taxonomy->deleteMany('childcategory', [(int) $id]);
 
-        $iconPath = $childCategory->icon;
-        $coverImagePath = $childCategory->cover_image;
-        $metaImagePath = $childCategory->meta_image;
-
-        $childCategory->delete();
-
-        if ($iconPath && file_exists($iconPath)) {
-            unlink($iconPath);
-        }
-
-        if ($coverImagePath && file_exists($coverImagePath)) {
-            unlink($coverImagePath);
-        }
-
-        if ($metaImagePath && file_exists($metaImagePath)) {
-            unlink($metaImagePath);
-        }
-
-        return response()->json(['message' => 'Child category deleted successfully', 'success' => true], 200);
+        return response()->json(['message' => 'ChildCategory deleted successfully', 'success' => true]);
     }
 
     public function destroyAll(Request $request)
     {
-        $token = base64_decode($request->get('token'));
-        $ids = json_decode($token);
+        $this->taxonomy->deleteMany('childcategory', $this->taxonomy->bulkIds($request));
 
-        foreach ($ids as $id) {
-            $childCategory = ChildCategory::find($id);
-
-            if ($childCategory) {
-                $iconPath = $childCategory->icon;
-                $coverImagePath = $childCategory->cover_image;
-                $metaImagePath = $childCategory->meta_image;
-
-                $childCategory->delete();
-
-                if ($iconPath && file_exists($iconPath)) {
-                    unlink($iconPath);
-                }
-
-                if ($coverImagePath && file_exists($coverImagePath)) {
-                    unlink($coverImagePath);
-                }
-
-                if ($metaImagePath && file_exists($metaImagePath)) {
-                    unlink($metaImagePath);
-                }
-            }
-        }
-
-        return back()->with('success', 'Successfully Deleted.');
+        return response()->json(['message' => 'Selected items deleted successfully', 'success' => true]);
     }
 
     public function updateStatus(Request $request)
     {
+        $request->validate(['id' => 'required|integer|min:1']);
         $childCategory = ChildCategory::findOrFail($request->id);
         $childCategory->status = $childCategory->status == 1 ? 0 : 1;
         $childCategory->save();

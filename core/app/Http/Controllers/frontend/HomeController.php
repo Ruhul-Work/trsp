@@ -174,7 +174,7 @@ class HomeController extends Controller
                 $reviewIds = ReviewSection::orderBy('sort_order')->pluck('review_id')->toArray();
 
                 if ($reviewIds) {
-                    $reviews = Review::whereIn('id', $reviewIds)
+                    $reviews = Review::published()->whereIn('id', $reviewIds)
                         ->orderByRaw('FIELD(id, ' . implode(',', $reviewIds) . ')')
                         ->get();
 

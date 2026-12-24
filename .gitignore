@@ -10,6 +10,7 @@
 
 # ---- Folders unrelated to the main app (see AGENTS.md) ----
 /blog/
+/refarence/
 /backup/*
 !/backup/index.php
 /tmp/

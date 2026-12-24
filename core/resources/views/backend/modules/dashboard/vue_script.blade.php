@@ -15,12 +15,15 @@
                 completeOrders: 0,
                 recentProducts: [],
                 lowStockProducts: [],
+                // False until the first response arrives; the lists show "Loading..." until then.
+                isLoaded: false,
             };
         },
         methods: {
             loadData() {
                 axios.get(`${domainPath}api/dashboard/`)
                     .then(response => {
+                        this.isLoaded = true;
                         this.monthlySales = this.formatChartData(response.data.monthlySales);
                         this.monthlyOrders = this.formatChartData(response.data.monthlyOrders);
                         if (this.chart) {
@@ -39,6 +42,7 @@
                         this.lowStockProducts = response.data.lowStockProducts;
                     })
                     .catch(error => {
+                        this.isLoaded = true;
                         console.error('An error occurred while fetching data:', error);
                     });
             },
@@ -55,23 +59,34 @@
                 });
             },
             initChart() {
+                // Sales (taka) and orders (count) differ by thousands, so each series gets its own
+                // y-axis: sales on the left, orders on the right. Otherwise the orders line stays flat at 0.
                 const options = {
                     chart: {
-                        type: "line",
-                        height: 300,
-                        foreColor: "#999",
-                        dropShadow: {
-                            enabled: true,
-                            top: -2,
-                            left: 2,
-                            blur: 5,
-                            opacity: 0.06,
+                        type: "area",
+                        height: 320,
+                        fontFamily: "inherit",
+                        foreColor: "#64748b",
+                        toolbar: {
+                            show: false
+                        },
+                        zoom: {
+                            enabled: false
                         },
                     },
-                    colors: ['#00E396', '#0090FF'],
+                    colors: ['#4f46e5', '#10b981'],
                     stroke: {
                         curve: "smooth",
                         width: 3,
+                    },
+                    fill: {
+                        type: "gradient",
+                        gradient: {
+                            shadeIntensity: 1,
+                            opacityFrom: 0.35,
+                            opacityTo: 0.02,
+                            stops: [0, 90, 100],
+                        },
                     },
                     dataLabels: {
                         enabled: false
@@ -86,7 +101,10 @@
                         },
                     ],
                     markers: {
-                        size: 0
+                        size: 0,
+                        hover: {
+                            size: 5
+                        },
                     },
                     xaxis: {
                         type: "datetime",
@@ -99,37 +117,57 @@
                         labels: {
                             formatter: (val) => new Date(val).toLocaleDateString('en-GB', {
                                 month: 'short',
-                                year: 'numeric',
                             }),
                         },
-                    },
-                    yaxis: {
-                        labels: {
-                            offsetX: 14,
-                            offsetY: -5,
-                        },
                         tooltip: {
-                            enabled: true
+                            enabled: false
                         },
                     },
+                    yaxis: [{
+                        seriesName: "Sales",
+                        min: 0,
+                        labels: {
+                            formatter: (value) => '৳ ' + this.formatAxisNumber(value),
+                        },
+                    },
+                        {
+                            seriesName: "Orders",
+                            opposite: true,
+                            min: 0,
+                            labels: {
+                                formatter: (value) => Math.round(value),
+                            },
+                        },
+                    ],
                     grid: {
+                        borderColor: "#eef2f7",
+                        strokeDashArray: 4,
                         padding: {
-                            left: -5,
-                            right: 5
+                            left: 8,
+                            right: 8
                         },
                     },
                     tooltip: {
+                        shared: true,
+                        intersect: false,
                         x: {
-                            format: "dd MMM yyyy"
+                            formatter: (val) => new Date(val).toLocaleDateString('en-GB', {
+                                month: 'long',
+                                year: 'numeric',
+                            }),
+                        },
+                        y: {
+                            formatter: (value, { seriesIndex }) => {
+                                if (seriesIndex === 0) {
+                                    return '৳ ' + Number(value).toLocaleString('en-IN', { maximumFractionDigits: 0 });
+                                }
+                                return Math.round(value) + ' orders';
+                            },
                         },
                     },
+                    // The page shows its own legend in the panel header.
                     legend: {
-                        position: 'top',
-                        horizontalAlign: 'left',
-                    },
-                    fill: {
-                        type: "solid",
-                        fillOpacity: 0.7,
+                        show: false
                     },
                 };
 
@@ -153,6 +191,20 @@
             formatPrice(price) {
 
                 return parseFloat(price).toFixed(0);
+            },
+
+            // Short axis label: 1500 -> 1.5k, 250000 -> 2.5L, 12000000 -> 1.2Cr.
+            formatAxisNumber(value) {
+                if (value >= 10000000) {
+                    return (value / 10000000).toFixed(1) + 'Cr';
+                }
+                if (value >= 100000) {
+                    return (value / 100000).toFixed(1) + 'L';
+                }
+                if (value >= 1000) {
+                    return (value / 1000).toFixed(1) + 'k';
+                }
+                return Math.round(value);
             },
             
             

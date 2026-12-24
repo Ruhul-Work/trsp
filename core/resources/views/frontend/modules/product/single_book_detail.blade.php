@@ -324,6 +324,8 @@
                                     </div>
                                 </div>
 
+                                @include('frontend.modules.product.other_editions')
+
                                 @if (isset($newerEditionProducts) && $newerEditionProducts->isNotEmpty())
                                     <div class="mt-3">
                                         <h5 class="h6 product-detail-modern__free-meta-label mb-2">নতুন সংস্করণগুলো</h5>
@@ -360,8 +362,8 @@
                                                 </button>
                                                 <label>
                                                     <input type="number"
-                                                        class="quantity__number quickview__value--number" id="product-order-quantity" value="1"
-                                                        data-max-quantity="{{ max(1, (int) (get_option('max_order') ?: 10)) }}" />
+                                                        class="quantity__number quickview__value--number" id="product-order-quantity" value="{{ $product->minimumOrderQuantity() }}"
+                                                        min="{{ $product->minimumOrderQuantity() }}" data-min-quantity="{{ $product->minimumOrderQuantity() }}" data-max-quantity="{{ $product->maximumOrderQuantity() }}" />
                                                 </label>
                                                 <button type="button"
                                                     class="quantity__value quickview__value--quantity product-quantity-increase"
@@ -372,14 +374,14 @@
                                             <div class="product-detail-modern__button-group">
                                                 <button
                                                     class="product-detail-modern__btn product-detail-modern__btn--outline add-to-cart"
-                                                    data-product-id="{{ $product->id }}" data-quantity="1">
+                                                    data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}">
                                                     <i class="ri-shopping-cart-line"></i>
                                                     <span>{{ $product->stock_status == 'pre_order' ? 'প্রি-অর্ডার কার্টে নিন' : 'কার্টে নিন' }}</span>
                                                 </button>
 
                                                 <button
                                                     class="product-detail-modern__btn product-detail-modern__btn--solid direct-order-button"
-                                                    data-product-id="{{ $product->id }}" data-quantity="1"
+                                                    data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}"
                                                     data-base-price="{{ priceAfterDiscount($product) }}">
                                                     <i class="ri-flashlight-fill"></i>
                                                     <span
@@ -771,7 +773,7 @@
                                             </button>
                                             <label>
                                                 <input type="number" class="quantity__number quickview__value--number"
-                                                    value="1" data-max-quantity="{{ max(1, (int) (get_option('max_order') ?: 10)) }}" />
+                                                    value="{{ $product->minimumOrderQuantity() }}" min="{{ $product->minimumOrderQuantity() }}" data-min-quantity="{{ $product->minimumOrderQuantity() }}" data-max-quantity="{{ $product->maximumOrderQuantity() }}" />
                                             </label>
                                             <button type="button"
                                                 class="quantity__value quickview__value--quantity increase"
@@ -781,14 +783,14 @@
 
 
                                         <button class="quickview__cart--btn success__btn add-to-cart"
-                                            data-product-id="{{ $product->id }}" data-quantity="1"><i
+                                            data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}"><i
                                                 class="ri-shopping-cart-line"></i>
                                             {{ $product->stock_status == 'pre_order' ? 'প্রি-অর্ডার' : 'কার্টে নিন' }}
                                         </button>
 
 
                                         <button class="quickview__cart--btn primary__btn direct-order-button"
-                                            data-product-id="{{ $product->id }}" data-quantity="1">
+                                            data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}">
                                             <i class="ri-flashlight-fill"></i>
                                             {{ $product->stock_status == 'pre_order' ? 'এখনই প্রি-অর্ডার করুন' : 'এখনই কিনুন' }}
                                         </button>
@@ -1152,7 +1154,7 @@
                                                             <th scope="row">
                                                                 <span class="ri-file-copy-line"></span> প্রকাশের সাল
                                                             </th>
-                                                            <td>{{ date('F, Y', strtotime($product->published_year)) }}</td>
+                                                            <td>{{ $product->published_year }}</td>
                                                         </tr>
                                                     @endisset
                                                     <!-- @isset($product->edition)
@@ -1970,11 +1972,11 @@
                 var currentValue = parseInt($quantityInput.val());
 
                 // Decrement the value if it's greater than 1
-                if (currentValue > 1) {
+                if (currentValue > $quantityInput.data('min-quantity')) {
                     $quantityInput.val(currentValue - 1);
                 } else {
-                    $quantityInput.val(1); // Minimum quantity is 1
-                    showToast('আপনি ১ এর কম পরিমাণে অর্ডার করতে পারবেন না.', 'danger');
+                    $quantityInput.val($quantityInput.data('min-quantity'));
+                    showToast('Minimum quantity is ' + {{ $product->minimumOrderQuantity() }}, 'danger');
                 }
 
                 // Update data-quantity attribute on the add-to-cart button
@@ -1990,9 +1992,9 @@
                 var maxQuantity = parseInt($(this).data('max-quantity'));
 
                 // Ensure the value stays within the allowed range
-                if (currentValue < 1) {
-                    $(this).val(1);
-                    showToast('আপনি ১ এর কম পরিমাণে অর্ডার করতে পারবেন না.', 'danger');
+                if (currentValue < $(this).data('min-quantity')) {
+                    $(this).val($(this).data('min-quantity'));
+                    showToast('Minimum quantity is ' + {{ $product->minimumOrderQuantity() }}, 'danger');
                 } else if (currentValue > maxQuantity) {
                     $(this).val(maxQuantity);
                     showToast('আপনি সর্বাধিক ' + maxQuantity +
@@ -2129,7 +2131,7 @@
                     data: formData,
                     success: function(response) {
 
-                        showToast('Review submitted successfully!', 'success');
+                        showToast(response.message || 'Review submitted successfully!', 'success');
 
                         $('#reviewList').append(response.html);
 
@@ -2498,7 +2500,7 @@
             function getQuantity() {
                 var maxQuantity = parseInt($mainQuantity.data('max-quantity'), 10) || 10;
                 var quantity = parseInt($mainQuantity.val(), 10) || 1;
-                quantity = Math.min(Math.max(quantity, 1), maxQuantity);
+                quantity = Math.min(Math.max(quantity, parseInt($mainQuantity.data('min-quantity'), 10) || 1), maxQuantity);
                 $mainQuantity.val(quantity);
                 $legacyQuantity.val(quantity);
 
@@ -2657,8 +2659,8 @@
                             aria-label="quantity value" value="Decrease Value">-
                         </button>
                         <label>
-                            <input type="number" class="quantity__number quickview__value--number" value="1"
-                                data-max-quantity="{{ get_option('max_order') }}" />
+                            <input type="number" class="quantity__number quickview__value--number" value="{{ $product->minimumOrderQuantity() }}"
+                                min="{{ $product->minimumOrderQuantity() }}" data-min-quantity="{{ $product->minimumOrderQuantity() }}" data-max-quantity="{{ $product->maximumOrderQuantity() }}" />
                         </label>
                         <button type="button" class="quantity__value quickview__value--quantity increase"
                             aria-label="quantity value" value="Increase Value">+
@@ -2669,14 +2671,14 @@
                     <div class="product-detail-modern__button-group">
                         <button
                             class="product-detail-modern__btn product-detail-modern__btn--outline add-to-cart d-flex align-items-center justify-content-center"
-                            data-product-id="{{ $product->id }}" data-quantity="1" style="gap: 8px;">
+                            data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}" style="gap: 8px;">
                             <i class="ri-shopping-cart-line"></i>
                             <span
                                 style="position: relative; top: 1px;">{{ $product->stock_status == 'pre_order' ? 'প্রি-অর্ডার' : 'কার্টে নিন' }}</span>
                         </button>
 
                         <button class="product-detail-modern__btn product-detail-modern__btn--solid direct-order-button"
-                            data-product-id="{{ $product->id }}" data-quantity="1"
+                            data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}"
                             data-base-price="{{ priceAfterDiscount($product) }}">
                             <i class="ri-flashlight-fill"></i>
                             <span class="product-detail-modern__buy-now-label">

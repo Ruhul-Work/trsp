@@ -3,358 +3,144 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
-use Intervention\Image\Facades\Image;
-use Illuminate\Support\Str;
-
 use App\Models\Author;
+use App\Services\TaxonomyService;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class AuthorsController extends Controller
 {
-    // author view
+    public function __construct(private TaxonomyService $masters)
+    {
+    }
+
     public function index()
     {
         return view('backend.modules.author.index');
     }
-    // create form
+
     public function create()
     {
-
         return view('backend.modules.author.create');
     }
-    // store
+
     public function store(Request $request)
     {
-
-        $rules = [
-            'name' => 'required',
-            'icon' => 'required',
-            'cover_image' => 'nullable',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable',
-            'status' => 'required',
-            'slug' => 'required',
-        ];
-
-        $messages = [
-            'name' => 'Author Name is required',
-            'status' => 'Status required',
-        ];
-        $validator = Validator::make($request->all(), $rules, $messages);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-        $author = new Author();
-        $author->name = $request->name;
-        $author->description = $request->description;
-        $author->meta_title = $request->meta_title;
-        $author->meta_description = $request->meta_description;
-        $author->status = $request->status;
-        $author->slug = $request->slug;
-        // Set other attributes here following the same pattern
-        if ($request->hasFile('icon')) {
-            $path = 'uploads/authors/icon/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('icon')->move($path, $imageName);
-            $author->icon = $path . $imageName;
-        }
-
-        //$uploadedImage = uploadImage($request->file('icon'), 'authors/icon', '0', 60);
-
-
-
-        // dd($uploadedImage);
-        if ($request->hasFile('cover_image')) {
-            $path = 'uploads/authors/cover_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('cover_image')->move($path, $imageName);
-            $author->cover_image = $path . $imageName;
-        }
-
-        if ($request->hasFile('meta_image')) {
-            $path = 'uploads/authors/meta_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('meta_image')->move($path, $imageName);
-            $author->meta_image = $path . $imageName;
-        }
-
-        $author->save();
-
-        return response()->json([
-            'message' => 'Author created successfully',
-
-        ], 201);
+        $record = $this->masters->save($request, 'authors');
+        return response()->json(['message' => 'Author created successfully', 'id' => $record->id], 201);
     }
-    // datatable ajax
+
     public function ajaxIndex(Request $request)
     {
-
-        $columns = [
-            'id',
-            // Add other column names here as needed
-        ];
-
-        $draw = $request->draw;
-        $row = $request->start;
-        $rowPerPage = $request->length;
-        $columnIndex = $request->order[0]['column'];
-        $columnName = $columns[$columnIndex] ?? $columns[0];
-        $columnSortOrder = $request->order[0]['dir'];
-        $searchValue = $request->search['value'];
-        $totalAuthors = 0;
-        $allData = [];
-
-        $query = Author::query()->orderBy('created_at', 'desc');
-
-
-        if (!empty($searchValue)) {
-            $query->where('name', 'like', '%' . $searchValue . '%');
+        $request->validate(['search.value' => 'nullable|string|max:255']);
+        $start = max(0, (int) $request->input('start', 0));
+        $length = (int) $request->input('length', 10);
+        $direction = $request->input('order.0.dir') === 'asc' ? 'asc' : 'desc';
+        $search = (string) $request->input('search.value', '');
+        $query = Author::with('user')->withCount('products');
+        $total = (clone $query)->count();
+        if ($search !== '') {
+            $query->where('name', 'like', '%' . $search . '%');
         }
-
-        $totalDbAuthors = $query->count(); // Count total records without pagination
-
-        $allAuthors = $query->orderBy($columnName, $columnSortOrder)
-            ->skip($row)
-            ->take($rowPerPage)
-            ->get();
-
-        foreach ($allAuthors as $key => $author) {
-
-            $checkMark = '<td><label class="checkboxs"><input type="checkbox" data-value="' . $author->id . '"><span class="checkmarks"></span></label></td>';
-            $data = [];
-            $data[] = $checkMark;
-            $data[] = ++$key + $row;
-            // $data[] = $author->name ?? '';
-            $data[] = '<div class="productimgname">
-            <a href=" '.route("author.single", ['slug' => $author->slug ??$author->id]).'" class="product-img stock-img" title="view details" target="_blank">
-                <img src="' . image($author->icon) . '" alt="Icon" style="border-radius: 30px;">
-            </a>
-            <a  href=" '.route("author.single", ['slug' => $author->slug ??$author->id]).'" title="view details" target="_blank">' . $author->name ?? '' . '</a>
-        </div>';
-
-
-    //         $data[] = '<div class="productimgname">
-    //   <button type="button" class="btn btn-sm btn-outline-info view-image-btn" data-bs-toggle="modal" data-bs-target="#imageViewModal" data-cover-url="' . image($author->cover_image) . '">View</button>
-    // </div>';
-
-           $data[] = Str::limit($author->description ?? '', 100);
-
-            $data[] = '<span class="badge changeStatus ' . ($author->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" data-author-id="' . $author->id . '" style="cursor: pointer;">' . ($author->status == 1 ? 'Active' : 'Inactive') . '</span>';
-
-            $data[] = $author->user->name ?? '';
-
-            $data[] = '
-            <div class="action-table-data">
-            <div class="edit-delete-action">
-
-                <a class="btn btn-info me-2 p-2" href="'  . route("authors.edit", ['id' => encrypt($author->id)]) . '">
-                <i  class="fa fa-edit text-white"></i>
+        $filtered = (clone $query)->count();
+        $query->orderBy('id', $direction);
+        if ($length !== -1) {
+            $query->skip($start)->take(max(1, min(5000, $length)));
+        } else {
+            $start = 0;
+        }
+        $rows = [];
+        foreach ($query->get() as $index => $record) {
+            $name = '<div class="productimgname">
+                <a class="product-img stock-img" href="' . e(route('author.single', ['slug' => $record->slug ?: $record->id])) . '">
+                    <img src="' . e(image($record->icon)) . '" alt="">
                 </a>
-                <a class="btn btn-danger delete-btn p-2 " href="' . route("authors.destroy", ['id' => encrypt($author->id)]) . '">
-                    <i  class="fa fa-trash text-white"></i>
-                </a>
-            </div>
+                <span>' . e($record->name) . '</span>
             </div>';
-
-            $allData[] = $data;
+            $rows[] = [
+                '<label class="checkboxs"><input type="checkbox" class="checked-row" data-value="' . $record->id . '"><span class="checkmarks"></span></label>',
+                $start + $index + 1,
+                $name,
+                e(Str::limit(strip_tags($record->description ?? ''), 150)),
+                '<a class="btn btn-outline-info btn-sm" href="' . route('products.index', ['author_id' => $record->id]) . '">Books (' . (int) $record->products_count . ')</a>',
+                '<span class="badge changeStatus ' . ($record->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" data-author-id="' . $record->id . '" style="cursor:pointer;">' . ($record->status == 1 ? 'Active' : 'Inactive') . '</span>',
+                e($record->user?->name ?? '-'),
+                '<div class="edit-delete-action">
+                    <a class="btn btn-info me-2 p-2" href="' . route('authors.edit', ['id' => encrypt($record->id)]) . '" title="Edit author" aria-label="Edit author">
+                        <i class="fa fa-edit text-white" aria-hidden="true"></i>
+                    </a>
+                    <a class="btn btn-danger delete-btn p-2" href="' . route('authors.destroy', ['id' => encrypt($record->id)]) . '" title="Delete author" aria-label="Delete author">
+                        <i class="fa fa-trash text-white" aria-hidden="true"></i>
+                    </a>
+                </div>',
+            ];
         }
-
-        $response = [
-            "draw" => intval($draw),
-            "iTotalRecords" => $totalAuthors, // Total records in your database table
-            "iTotalDisplayRecords" => $totalDbAuthors, // Total records after filtering
-            "aaData" => $allData,
-        ];
-
-        return response()->json($response);
-    }
-    // edit blade
-    public function edit($id)
-    {
-
-        $Id = decrypt($id);
-        $authors = Author::find($Id);
-        return view('backend.modules.author.edit', compact('authors'));
-    }
-    //store updated data
-    public function editStore(Request $request)
-    {
-
-
-        $rules = [
-            'name' => 'required',
-            'icon' => 'nullable',
-            'cover_image' => 'nullable',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable',
-            'status' => 'required',
-        ];
-
-        $messages = [
-
-            'name' => 'Author Name is required',
-            'status' => 'Status required',
-
-        ];
-
-        $validator = Validator::make($request->all(), $rules, $messages);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $author = Author::find($request->id);
-        $author->name = $request->name;
-        $author->description = $request->description;
-        $author->meta_title = $request->meta_title;
-        $author->meta_description = $request->meta_description;
-        $author->status = $request->status;
-
-        // Set other attributes here following the same pattern
-
-        if ($request->hasFile('icon')) {
-
-            if (isset($author->icon)) {
-                $oldImagePath = $author->icon;
-                unlink($oldImagePath);
-            }
-
-            $path = 'uploads/authors/icon/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('icon')->move($path, $imageName);
-            $author->icon = $path . $imageName;
-        }
-
-
-        if ($request->hasFile('cover_image')) {
-            if (isset($author->cover_image)) {
-                $oldImagePath = $author->cover_image;
-                unlink($oldImagePath);
-            }
-
-            $path = 'uploads/authors/cover_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('cover_image')->move($path, $imageName);
-            $author->cover_image = $path . $imageName;
-        }
-
-        if ($request->hasFile('meta_image')) {
-
-            if (isset($author->meta_image)) {
-
-                $oldImagePath = $author->meta_image;
-                // dd($oldImagePath);
-                unlink($oldImagePath);
-            }
-            $path = 'uploads/authors/meta_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('meta_image')->move($path, $imageName);
-            $author->meta_image = $path . $imageName;
-        }
-
-        $author->save();
 
         return response()->json([
-            'message' => 'Author Updated successfully',
-        ], 201);
+            'draw' => (int) $request->input('draw', 0),
+            'iTotalRecords' => $total,
+            'iTotalDisplayRecords' => $filtered,
+            'aaData' => $rows,
+        ]);
     }
 
-    // change status
+    private function findEncrypted(string $id): Author
+    {
+        try {
+            $decoded = decrypt($id);
+        } catch (DecryptException $exception) {
+            abort(404);
+        }
+        $decodedId = filter_var($decoded, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($decodedId === false, 404);
+
+        return Author::findOrFail($decodedId);
+    }
+
+    public function edit($id)
+    {
+        return view('backend.modules.author.edit', ['authors' => $this->findEncrypted($id)]);
+    }
+
+    public function editStore(Request $request)
+    {
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        $this->masters->save($request, 'authors', (int) $data['id']);
+        return response()->json(['message' => 'Author updated successfully'], 201);
+    }
+
     public function updateStatus(Request $request)
     {
-        $id = $request->id;
-        $Author = Author::findOrFail($id);
-
-        // Toggle the status
-        $Author->status = $Author->status == 1 ? 0 : 1;
-
-        // Save the category
-        $Author->save();
-
-        // Return a response
-        return response()->json(['message' => 'Author Status updated successfully'], 200);
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        DB::transaction(function () use ($data) {
+            $record = Author::whereKey($data['id'])->lockForUpdate()->firstOrFail();
+            $record->status = (int) $record->status === 1 ? 0 : 1;
+            $record->save();
+        });
+        return response()->json(['message' => 'Author status updated successfully']);
     }
-
 
     public function destroyAll(Request $request)
     {
-
-        $allIds = base64_decode($request->token);
-
-        foreach (json_decode($allIds) as $authorId) {
-
-            $authors = Author::find($authorId);
-            if ($authors) {
-                if (isset($authors->icon) && file_exists($authors->icon)) {
-                    unlink($authors->icon);
-                }
-
-                if (isset($authors->cover_image) && file_exists($authors->cover_image)) {
-                    unlink($authors->cover_image);
-                }
-
-                if (isset($authors->meta_image) && file_exists($authors->meta_image)) {
-                    unlink($authors->meta_image);
-                }
-
-                $authors->delete(); // Trigger the deleting event for each model
-            }
-        }
-
-        return response()->json(['message' => 'Selected authors deleted successfully']);
+        $this->masters->deleteMany('authors', $this->masters->bulkIds($request));
+        return response()->json(['message' => 'Selected authors deleted successfully', 'success' => true]);
     }
-    // single destroy
+
     public function destroy(Request $request, $id)
     {
-        $Id = decrypt($id);
-        $author = Author::find($Id);
-
-        if ($author) {
-            if (isset($author->icon) && file_exists($author->icon)) {
-                unlink($author->icon);
-            }
-            if (isset($author->cover_image) && file_exists($author->cover_image)) {
-                unlink($author->cover_image);
-            }
-            if (isset($author->meta_image) && file_exists($author->meta_image)) {
-                unlink($author->meta_image);
-            }
-
-            $author->delete();
-
-            return response()->json(['message' => 'Author deleted successfully', 'success' => true], 200);
-        }
-
-        return response()->json(['message' => 'Author not found', 'success' => false], 404);
+        $record = $this->findEncrypted($id);
+        $this->masters->deleteMany('authors', [$record->id]);
+        return response()->json(['message' => 'Author deleted successfully', 'success' => true]);
     }
-
-
-
 
     public function authorSearch(Request $request)
     {
-        $search = $request->input('q');
-        $select2Json = [];
-
-        $authors = Author::where('name', 'like', '%' . $search . '%')
-            -> where('status', 1)
-            ->get();
-
-        foreach ($authors as $author) {
-            $select2Json[] = array(
-                'id' =>  $author->id,
-                'text' => $author->name,
-            );
-        }
-
-        return response()->json($select2Json);
+        $request->validate(['q' => 'nullable|string|max:255']);
+        $records = Author::where('status', 1)
+            ->where('name', 'like', '%' . $request->input('q', '') . '%')
+            ->orderBy('name')->limit(50)->get(['id', 'name']);
+        return response()->json($records->map(fn ($record) => ['id' => $record->id, 'text' => $record->name]));
     }
 }

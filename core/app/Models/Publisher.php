@@ -39,7 +39,7 @@ class Publisher extends Model
 
     public function products()
     {
-        return $this->hasOne(Product::class, 'publisher_id','id');
+        return $this->hasMany(Product::class, 'publisher_id', 'id');
     }
 
     public static function findBySlug($slug)
@@ -71,7 +71,7 @@ class Publisher extends Model
 
     public function homeCategory()
     {
-        return $this->belongsToMany(HomeCategory::class, 'publisher_sections','home_author_id','author_id');
+        return $this->belongsToMany(HomeCategory::class, 'publisher_sections', 'publisher_id', 'home_publisher_id');
     }
 
 }

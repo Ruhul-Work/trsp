@@ -3,352 +3,147 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 use App\Models\Publisher;
+use App\Services\TaxonomyService;
+use Illuminate\Contracts\Encryption\DecryptException;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class PublisherController extends Controller
 {
-    // publisher view
+    public function __construct(private TaxonomyService $masters)
+    {
+    }
+
     public function index()
     {
         return view('backend.modules.publisher.index');
     }
-    // create form
+
     public function create()
     {
-
         return view('backend.modules.publisher.create');
     }
-    // store
+
     public function store(Request $request)
     {
-
-        $rules = [
-            'name' => 'required',
-            'icon' => 'required',
-            'cover_image' => 'nullable',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable',
-            'status' => 'required',
-            'slug' => 'required',
-        ];
-
-        $messages = [
-            'name' => 'Publisher Name is required',
-            'status' => 'Status required',
-        ];
-
-        $validator = Validator::make($request->all(), $rules, $messages);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $publisher = new Publisher();
-        $publisher->name = $request->name;
-        $publisher->description = $request->description;
-        $publisher->meta_title = $request->meta_title;
-        $publisher->meta_description = $request->meta_description;
-        $publisher->status = $request->status;
-        $publisher->slug = $request->slug;
-
-
-
-        if ($request->hasFile('icon')) {
-
-            $path = 'uploads/Publishers/icon/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('icon')->move($path, $imageName);
-            $publisher->icon = $path . $imageName;
-        }
-
-        if ($request->hasFile('cover_image')) {
-
-            $path = 'uploads/publishers/cover_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('cover_image')->move($path, $imageName);
-            $publisher->cover_image = $path . $imageName;
-
-        }
-
-        if ($request->hasFile('meta_image')) {
-            $path = 'uploads/publishers/meta_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('meta_image')->move($path, $imageName);
-            $publisher->meta_image = $path . $imageName;
-        }
-
-        $publisher->save();
-
-        return response()->json([
-            'message' => 'Publisher created successfully',
-
-        ], 201);
+        $record = $this->masters->save($request, 'publishers');
+        return response()->json(['message' => 'Publisher created successfully', 'id' => $record->id], 201);
     }
-    // datatable ajax
+
     public function ajaxIndex(Request $request)
     {
-
-        $columns = [
-            'id',
-        ];
-
-        $draw = $request->draw;
-        $row = $request->start;
-        $rowPerPage = $request->length;
-        $columnIndex = $request->order[0]['column'];
-        $columnName = $columns[$columnIndex] ?? $columns[0];
-        $columnSortOrder = $request->order[0]['dir'];
-        $searchValue = $request->search['value'];
-        $totalAuthors = 0;
-        $allData = [];
-
-        $query = Publisher::query()->orderBy('created_at', 'desc');
-
-
-        if (!empty($searchValue)) {
-            $query->where('name', 'like', '%' . $searchValue . '%');
+        $request->validate(['search.value' => 'nullable|string|max:255']);
+        $start = max(0, (int) $request->input('start', 0));
+        $length = (int) $request->input('length', 10);
+        $direction = $request->input('order.0.dir') === 'asc' ? 'asc' : 'desc';
+        $search = (string) $request->input('search.value', '');
+        $query = Publisher::with('user')->withCount('products');
+        $total = (clone $query)->count();
+        if ($search !== '') {
+            $query->where('name', 'like', '%' . $search . '%');
         }
-
-        $totalDbAuthors = $query->count(); // Count total records without pagination
-
-        $allPublishers = $query->orderBy($columnName, $columnSortOrder)
-            ->skip($row)
-            ->take($rowPerPage)
-            ->get();
-
-        foreach ($allPublishers as $key => $publisher) {
-
-            $checkMark = '<td><label class="checkboxs"><input type="checkbox" data-value="' . $publisher->id . '"><span class="checkmarks"></span></label></td>';
-            $data = [];
-            $data[] = $checkMark;
-            $data[] = $publisher->id;
-            // $data[] = $author->name ?? '';
-
-            $data[] = '<div class="productimgname">
-            <a href="javascript:void(0);" class="product-img stock-img">
-                <img src="' . image($publisher->icon) . '" alt="Icon" style="border-radius: 30px;">
-            </a>
-            <a href="javascript:void(0);">' . $publisher->name ?? '' . '</a>
-        </div>';
-
-            $data[] = '<div class="productimgname">
-        <button type="button" class="btn btn-sm btn-outline-info view-image-btn" data-bs-toggle="modal" data-bs-target="#imageViewModal" data-cover-url="' . image($publisher->cover_image) . '">View</button>
-      </div>';
-
-            $data[] = $publisher->description ?? '';
-
-            $data[] = '<span style="cursor: pointer;" class="badge changeStatus  ' . ($publisher->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" data-publishers-id="' . $publisher->id . '" >' . ($publisher->status == 1 ? 'Active' : 'Inactive') . '</span>';
-
-            $data[] = $publisher->user->name ?? '';
-
-            $data[] = '
-            <div class="action-table-data">
-            <div class="edit-delete-action">
-
-                <a class="btn btn-info me-2 p-2" href="' . route("publishers.edit", ['id' => encrypt($publisher->id)]) . '">
-                <i  class="fa fa-edit text-white"></i>
+        $filtered = (clone $query)->count();
+        $query->orderBy('id', $direction);
+        if ($length !== -1) {
+            $query->skip($start)->take(max(1, min(5000, $length)));
+        } else {
+            $start = 0;
+        }
+        $rows = [];
+        foreach ($query->get() as $index => $record) {
+            $name = '<div class="productimgname">
+                <a class="product-img stock-img" href="javascript:void(0);">
+                    <img src="' . e(image($record->icon)) . '" alt="">
                 </a>
-                <a class="btn btn-danger delete-btn p-2 " href="' . route("publishers.destroy", ['id' => encrypt($publisher->id)]) . '">
-                    <i  class="fa fa-trash text-white"></i>
-                </a>
-            </div>
+                <span>' . e($record->name) . '</span>
             </div>';
-
-            $allData[] = $data;
+            $rows[] = [
+                '<label class="checkboxs"><input type="checkbox" class="checked-row" data-value="' . $record->id . '"><span class="checkmarks"></span></label>',
+                $start + $index + 1,
+                $name,
+                $record->cover_image
+                    ? '<button type="button" class="btn btn-sm btn-outline-info view-image-btn" data-bs-toggle="modal" data-bs-target="#imageViewModal" data-cover-url="' . e(image($record->cover_image)) . '">View</button>'
+                    : '-',
+                e(Str::limit(strip_tags($record->description ?? ''), 150)),
+                '<a class="btn btn-outline-info btn-sm" href="' . route('products.index', ['publisher_id' => $record->id]) . '">Books (' . (int) $record->products_count . ')</a>',
+                '<span class="badge changeStatus ' . ($record->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" data-publishers-id="' . $record->id . '" style="cursor:pointer;">' . ($record->status == 1 ? 'Active' : 'Inactive') . '</span>',
+                e($record->user?->name ?? '-'),
+                '<div class="edit-delete-action">
+                    <a class="btn btn-info me-2 p-2" href="' . route('publishers.edit', ['id' => encrypt($record->id)]) . '" title="Edit publisher" aria-label="Edit publisher">
+                        <i class="fa fa-edit text-white" aria-hidden="true"></i>
+                    </a>
+                    <a class="btn btn-danger delete-btn p-2" href="' . route('publishers.destroy', ['id' => encrypt($record->id)]) . '" title="Delete publisher" aria-label="Delete publisher">
+                        <i class="fa fa-trash text-white" aria-hidden="true"></i>
+                    </a>
+                </div>',
+            ];
         }
-
-        $response = [
-            "draw" => intval($draw),
-            "iTotalRecords" => $totalAuthors, // Total records in your database table
-            "iTotalDisplayRecords" => $totalDbAuthors, // Total records after filtering
-            "aaData" => $allData,
-        ];
-
-        return response()->json($response);
-    }
-    // edit blade
-    public function edit($id)
-    {
-
-        $Id = decrypt($id);
-        $publisher = Publisher::find($Id);
-        return view('backend.modules.publisher.edit', compact('publisher'));
-    }
-    //store updated data
-    public function editStore(Request $request)
-    {
-
-        $rules = [
-            'name' => 'required',
-            'icon' => 'nullable',
-            'cover_image' => 'nullable',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable',
-            'status' => 'required',
-        ];
-
-        $messages = [
-
-            'name' => 'Publisher Name is required',
-            'status' => 'Status required',
-
-        ];
-
-        $validator = Validator::make($request->all(), $rules, $messages);
-
-        if ($validator->fails()) {
-            return response()->json([
-                'errors' => $validator->errors(),
-            ], 422);
-        }
-
-        $publishers = Publisher::find($request->id);
-        $publishers->name = $request->name;
-        $publishers->description = $request->description;
-        $publishers->meta_title = $request->meta_title;
-        $publishers->meta_description = $request->meta_description;
-        $publishers->status = $request->status;
-
-        // Set other attributes here following the same pattern
-
-        if ($request->hasFile('icon')) {
-
-
-            if (isset($publishers->icon) && file_exists($publishers->icon)) {
-                unlink($publishers->icon);
-            }
-
-            $path = 'uploads/Publishers/icon/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('icon')->move($path, $imageName);
-            $publishers->icon = $path . $imageName;
-        }
-
-
-        if ($request->hasFile('cover_image')) {
-
-            if (isset($publishers->cover_image) && file_exists($publishers->cover_image)) {
-                unlink($publishers->cover_image);
-            }
-
-            $path = 'uploads/publishers/cover_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('cover_image')->move($path, $imageName);
-            $publishers->cover_image = $path . $imageName;
-        }
-
-        if ($request->hasFile('meta_image')) {
-
-            if (isset($publishers->meta_image) && file_exists($publishers->meta_image)) {
-                unlink($publishers->meta_image);
-            }
-            $path = 'uploads/publishers/meta_image/' . date('Y/m/d') . '/';
-            $imageName = uniqid() . '.webp';
-            $request->file('meta_image')->move($path, $imageName);
-            $publishers->meta_image = $path . $imageName;
-        }
-
-        $publishers->save();
 
         return response()->json([
-            'message' => 'Publishers Updated successfully',
-        ], 201);
+            'draw' => (int) $request->input('draw', 0),
+            'iTotalRecords' => $total,
+            'iTotalDisplayRecords' => $filtered,
+            'aaData' => $rows,
+        ]);
     }
 
-    // change status
+    private function findEncrypted(string $id): Publisher
+    {
+        try {
+            $decoded = decrypt($id);
+        } catch (DecryptException $exception) {
+            abort(404);
+        }
+        $decodedId = filter_var($decoded, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        abort_if($decodedId === false, 404);
+
+        return Publisher::findOrFail($decodedId);
+    }
+
+    public function edit($id)
+    {
+        return view('backend.modules.publisher.edit', ['publisher' => $this->findEncrypted($id)]);
+    }
+
+    public function editStore(Request $request)
+    {
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        $this->masters->save($request, 'publishers', (int) $data['id']);
+        return response()->json(['message' => 'Publisher updated successfully'], 201);
+    }
+
     public function updateStatus(Request $request)
     {
-        $id = $request->id;
-        $Author = Publisher::findOrFail($id);
-
-        // Toggle the status
-        $Author->status = $Author->status == 1 ? 0 : 1;
-
-        // Save the category
-        $Author->save();
-
-        // Return a response
-        return response()->json(['message' => 'Publishers Status updated successfully'], 200);
+        $data = $request->validate(['id' => 'required|integer|min:1']);
+        DB::transaction(function () use ($data) {
+            $record = Publisher::whereKey($data['id'])->lockForUpdate()->firstOrFail();
+            $record->status = (int) $record->status === 1 ? 0 : 1;
+            $record->save();
+        });
+        return response()->json(['message' => 'Publisher status updated successfully']);
     }
-    //destroy
 
     public function destroyAll(Request $request)
     {
-        $allIds = base64_decode($request->token);
-
-
-        foreach (json_decode($allIds) as $publisherId) {
-            $publisher = Publisher::find($publisherId);
-
-            if ($publisher) {
-
-                if (isset($publisher->icon) && file_exists($publisher->icon)) {
-                    unlink($publisher->icon);
-                }
-
-                if (isset($publisher->cover_image) && file_exists($publisher->cover_image)) {
-                    unlink($publisher->cover_image);
-                }
-
-                if (isset($publisher->meta_image) && file_exists($publisher->meta_image)) {
-                    unlink($publisher->meta_image);
-                }
-
-                $publisher->delete(); // Trigger the deleting event for each model
-            }
-        }
-
-        return response()->json(['message' => 'Selected publishers deleted successfully', 'success' => true], 200);
+        $this->masters->deleteMany('publishers', $this->masters->bulkIds($request));
+        return response()->json(['message' => 'Selected publishers deleted successfully', 'success' => true]);
     }
-    // single destroy
+
     public function destroy(Request $request, $id)
     {
-
-        $Id = decrypt($id);
-
-        $publisher = Publisher::find($Id);
-
-        if ($publisher) {
-
-            if (isset($publisher->icon) && file_exists($publisher->icon)) {
-                unlink($publisher->icon);
-            }
-
-            if (isset($publisher->cover_image) && file_exists($publisher->cover_image)) {
-                unlink($publisher->cover_image);
-            }
-
-            if (isset($publisher->meta_image) && file_exists($publisher->meta_image)) {
-                unlink($publisher->meta_image);
-            }
-
-            $publisher->delete();
-        }
-
-        return response()->json(['message' => 'Publisher deleted successfully','success' => true], 200);
+        $record = $this->findEncrypted($id);
+        $this->masters->deleteMany('publishers', [$record->id]);
+        return response()->json(['message' => 'Publisher deleted successfully', 'success' => true]);
     }
+
     public function publisherSearch(Request $request)
     {
-        $search = $request->input('q');
-        $select2Json = [];
-
-        $publishers = Publisher::where('name', 'like', '%' . $search . '%')
-            -> where('status', 1)
-            ->get();
-
-        foreach ($publishers as $publisher) {
-            $select2Json[] = array(
-                'id' =>  $publisher->id,
-                'text' => $publisher->name,
-            );
-        }
-
-        return response()->json($select2Json);
+        $request->validate(['q' => 'nullable|string|max:255']);
+        $records = Publisher::where('status', 1)
+            ->where('name', 'like', '%' . $request->input('q', '') . '%')
+            ->orderBy('name')->limit(50)->get(['id', 'name']);
+        return response()->json($records->map(fn ($record) => ['id' => $record->id, 'text' => $record->name]));
     }
 }

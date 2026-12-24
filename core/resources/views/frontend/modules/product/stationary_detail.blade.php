@@ -110,7 +110,9 @@
                                             </p>
                                         @endisset
 
-                                        @if (isset($newerEditionProducts) && $newerEditionProducts->isNotEmpty())
+                                        @include('frontend.modules.product.other_editions')
+
+                                @if (isset($newerEditionProducts) && $newerEditionProducts->isNotEmpty())
                                             <div class="product__details--info__meta--list mt-3">
                                                 <p class="mb-2"><strong>Newer Editions:</strong></p>
                                                 <div class="d-flex flex-wrap gap-2">
@@ -161,7 +163,7 @@
                                                     </button>
                                                     <label>
                                                         <input type="number" class="quantity__number quickview__value--number"
-                                                               value="1" data-max-quantity="{{get_option('max_order')}}" />
+                                                               value="{{ $product->minimumOrderQuantity() }}" min="{{ $product->minimumOrderQuantity() }}" data-min-quantity="{{ $product->minimumOrderQuantity() }}" data-max-quantity="{{ $product->maximumOrderQuantity() }}" />
                                                     </label>
                                                     <button type="button"
                                                             class="quantity__value quickview__value--quantity increase"
@@ -171,12 +173,12 @@
 
 
                                                 <button class="quickview__cart--btn success__btn add-to-cart"
-                                                        data-product-id="{{ $product->id }}" data-quantity="1" ><i class="ri-shopping-cart-line"></i> কার্টে নিন 
+                                                        data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}" ><i class="ri-shopping-cart-line"></i> কার্টে নিন
                                                 </button>
 
 
                                                 <button class="quickview__cart--btn primary__btn add-to-cart buy-now"
-                                                        data-product-id="{{ $product->id }}" data-quantity="1">
+                                                        data-product-id="{{ $product->id }}" data-quantity="{{ $product->minimumOrderQuantity() }}">
                                                     <i class="ri-flashlight-fill"></i> এখনই কিনুন
                                                 </button>
                                             @elseif($product->stock_status =='out_of_stock')
@@ -490,11 +492,11 @@
                 var currentValue = parseInt($quantityInput.val());
 
                 // Decrement the value if it's greater than 1
-                if (currentValue > 1) {
+                if (currentValue > $quantityInput.data('min-quantity')) {
                     $quantityInput.val(currentValue - 1);
                 } else {
-                    $quantityInput.val(1); // Minimum quantity is 1
-                    showToast('আপনি ১ এর কম পরিমাণে অর্ডার করতে পারবেন না.' ,'danger');
+                    $quantityInput.val($quantityInput.data('min-quantity'));
+                    showToast('Minimum quantity is ' + {{ $product->minimumOrderQuantity() }} ,'danger');
                 }
 
                 // Update data-quantity attribute on the add-to-cart button
@@ -509,9 +511,9 @@
                 var maxQuantity = parseInt($(this).data('max-quantity'));
 
                 // Ensure the value stays within the allowed range
-                if (currentValue < 1) {
-                    $(this).val(1);
-                    showToast('আপনি ১ এর কম পরিমাণে অর্ডার করতে পারবেন না.','danger');
+                if (currentValue < $(this).data('min-quantity')) {
+                    $(this).val($(this).data('min-quantity'));
+                    showToast('Minimum quantity is ' + {{ $product->minimumOrderQuantity() }},'danger');
                 } else if (currentValue > maxQuantity) {
                     $(this).val(maxQuantity);
                     showToast('আপনি সর্বাধিক ' + maxQuantity + ' পরিমাণের চেয়ে বেশি অর্ডার করতে পারবেন না.','danger');
@@ -594,7 +596,7 @@
             $('.decrease').on('click', function() {
                 var $quantityInput = $(this).siblings('label').find('.quantity__number');
                 var currentValue = parseInt($quantityInput.val());
-                if (currentValue > 1) {
+                if (currentValue > $quantityInput.data('min-quantity')) {
                     $quantityInput.val(currentValue - 1);
 
                     // Update data-quantity attribute on the add-to-cart button
@@ -605,8 +607,8 @@
             // Optional: Update data-quantity attribute on the add-to-cart button whenever quantity input changes manually
             $('.quantity__number').on('change', function() {
                 var currentValue = parseInt($(this).val());
-                if (currentValue < 1) {
-                    $(this).val(1);
+                if (currentValue < $(this).data('min-quantity')) {
+                    $(this).val($(this).data('min-quantity'));
                     currentValue = 1;
                 }
 
@@ -681,7 +683,7 @@
                     data: formData,
                     success: function(response) {
 
-                        showToast('Review submitted successfully!', 'success');
+                        showToast(response.message || 'Review submitted successfully!', 'success');
 
                         $('#reviewList').append(response.html);
 

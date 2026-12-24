@@ -191,8 +191,7 @@ class CheckoutController extends Controller
 
     public function directProductOrderForm(Request $request, Product $product)
     {
-        $maxOrderQuantity = max(1, (int) (get_option('max_order') ?: 10));
-        $quantity = max(1, min($request->integer('quantity', 1), $maxOrderQuantity));
+        $quantity = max($product->minimumOrderQuantity(), min($request->integer('quantity', 1), $product->maximumOrderQuantity()));
 
         if ((int) $product->status !== 1 || ! in_array($product->stock_status, ['in_stock', 'pre_order'])) {
             return redirect()->route('product.details', $product->slug ?: $product->id)
@@ -247,15 +246,14 @@ class CheckoutController extends Controller
 
     public function directProductShipping(Request $request)
     {
-        $maxOrderQuantity = max(1, (int) (get_option('max_order') ?: 10));
-
         $data = $request->validate([
             'direct_product_id' => 'required|integer|exists:products,id',
-            'quantity' => 'required|integer|min:1|max:' . $maxOrderQuantity,
+            'quantity' => 'required|integer|min:1',
             'payment_method_id' => 'nullable|integer|exists:payment_methods,id',
         ]);
 
         $product = Product::findOrFail($data['direct_product_id']);
+        $this->cartService->validateProductQuantity($product, $data['quantity']);
         $shippingMethod = (int) ($data['payment_method_id'] ?? 1) === 2 ? 'bkash' : 'cod';
 
         return response()->json(

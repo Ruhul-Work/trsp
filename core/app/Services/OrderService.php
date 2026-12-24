@@ -172,6 +172,11 @@ class OrderService
                 ];
             }
 
+            foreach ($cartItems as $item) {
+                $product = Product::findOrFail($item['id']);
+                $this->cartService->validateProductQuantity($product, $item['quantity']);
+            }
+
             // Calculate totals and discounts
             $itemTotal          = $this->cartService->getTotal();
             $discountInfo       = $this->cartService->getDiscount();
@@ -306,11 +311,9 @@ class OrderService
      */
     public function storeDirectProductOrder($request)
     {
-        $maxOrderQuantity = max(1, (int) (get_option('max_order') ?: 10));
-
         $request->validate([
             'direct_product_id' => 'required|integer|exists:products,id',
-            'quantity'          => 'required|integer|min:1|max:' . $maxOrderQuantity,
+            'quantity'          => 'required|integer|min:1',
             'location_type'     => 'required',
             'paymentMethod'     => 'required|integer|exists:payment_methods,id',
             'shippingCharge'    => 'required|numeric',

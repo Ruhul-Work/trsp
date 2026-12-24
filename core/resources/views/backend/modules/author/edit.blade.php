@@ -51,7 +51,7 @@
                                             <label class="form-label">Name</label>
                                             <input type="text" class="form-control" id="name" name="name"
                                                 value="{{ $authors->name }}">
-                                            <input type="hidden" class="form-control" id="name" name="id"
+                                            <input type="hidden" id="author-id" name="id"
                                                 value="{{ $authors->id }}">
 
                                         </div>
@@ -229,7 +229,7 @@
 
                 var pattern = /[a-zA-Z0-9\u0980-\u09FF]+/g;
 
-                return name.toLowerCase().match(pattern).join('_');
+                return (name.toLowerCase().match(pattern) || []).join('_');
             }
             // Event listener for name field
             $('#name').on('input', function() {

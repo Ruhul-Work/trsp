@@ -5,12 +5,12 @@
 @endsection
 @section('content')
     {{--    <div class="page-wrapper pos-pg-wrapper ms-0">--}}
-    <div class="content pos-design p-0">
+    <div class="content pos-design purchase-create-page p-0">
 
         <div class="row align-items-start pos-wrapper">
             <div class="col-md-12 col-lg-4">
                 <div class="  bg-white">
-                    <div class="card card-body pos-card-bg gutter-b  border-0" style="margin-bottom:0px;">
+                    <div class="card card-body purchase-filter-panel gutter-b  border-0" style="margin-bottom:0px;">
                         <div class="form-group row mb-3">
                             <div class="col-md-6">
                                 <label for="">Publications *</label>
@@ -91,7 +91,7 @@
                 <aside class="product-order-list">
                     <div class="block-section cart-summary-view">
                         <div class="selling-info">
-                            <div class="row" style="opacity:0">
+                            <div class="row">
                                 <div class="col-12 col-sm-6">
                                     <div class="input-block">
                                         <label>Shipping</label>
@@ -315,6 +315,16 @@
 @section('script')
 
     <style>
+        .purchase-create-page .pos-wrapper {
+            background-color: transparent !important;
+        }
+
+        .purchase-create-page .purchase-filter-panel,
+        .purchase-create-page .selling-info {
+            background-color: #e4f6ff;
+            border-radius: 6px;
+        }
+
         .count-badge {
             margin-top: -28px;
             margin-left: -11px; /* Adjust as needed */
@@ -336,14 +346,6 @@
         .star-sign {
             color: red;
             font-weight: bold;
-        }
-
-        .page-wrapper .content {
-            background-color: #f7fff7;
-        }
-
-        .pos-wrapper {
-            background-color: #f7fff7 !important;
         }
 
         .product-wrap {
@@ -377,10 +379,6 @@
             /* Ensure badge is on top */
         }
 
-        .pos-card-bg {
-            background-color: #e4f6ff;
-        }
-
         .pos-categories {
             background-color: #ffffff !important;
             padding: 24px;
@@ -399,6 +397,10 @@
         }
         aside.product-order-list .order-total {
             padding: 5px !important;
+        }
+
+        .purchase-create-page aside.product-order-list .order-total {
+            background-color: transparent;
         }
         aside.product-order-list .product-added .head-text {
             margin-bottom: 10px !important;
@@ -428,7 +430,6 @@
         }
 
         .selling-info {
-            background-color: #e4f6ff;
             padding: 10px;
         }
 

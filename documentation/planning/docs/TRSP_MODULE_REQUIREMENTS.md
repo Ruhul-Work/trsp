@@ -1,6 +1,90 @@
 # TRSP Module Requirements
 
+This is the main source for confirmed behavior, reference comparisons and remaining gaps. Use PROJECT_PLAN for overall scope, ROADMAP for the next checkpoint, WORK_LOG for dated evidence, and TEAM_TASKS for the ordered work list. The user decides assignments.
+
+## Current verified checkpoint
+
+Author/Publisher corrections are implemented. PHP 8.3.28 and 8.4.15 each passed 75 tests / 544 assertions, including the earlier Book Management, taxonomy and shortcut tests. Local MySQL rollback/render checks passed. Browser, staff-role and populated business-flow QA remain open; older dated sections below retain their historical scope.
+
+## Author and Publisher
+
+| Reference/current comparison | Result |
+| --- | --- |
+| Reference Author name / photo / bio | Existing name / icon / description cover them; preserve full biography |
+| Current extra fields | Keep cover image, status, slug and SEO title/description/image |
+| Reference publication representation | Inspected reference search uses seller User records for publications; a separate matching Publisher CRUD model/controller was not found. Keep the current Publisher master; do not migrate seller accounts into it |
+| Publisher products | Corrected inverse to hasMany; a publisher may have multiple independently stocked products |
+| Homepage links | Corrected Author and Publisher inverse pivot keys to author_id/home_author_id and publisher_id/home_publisher_id |
+| Book-list navigation | Author/Publisher Books counts/links reuse Product List filters and labels, alongside Edition/Subject/Category/Subcategory filters |
+
+Confirmed implementation:
+
+- Validate names/text lengths, status, files and unique slugs before writes. Soft-deleted slugs remain reserved by application validation. No legacy duplicate cleanup or new database index was applied.
+- Keep existing URLs when an edit omits slug. Existing encrypted edit/delete URLs and numeric update-form IDs retain their contracts; invalid encrypted IDs return 404.
+- Reuse TaxonomyService for transactional saves and real GD/WebP conversion. Keep prior images until commit; clean failed uploads. Tests write into private temporary directories.
+- Reject deletion when products (including soft-deleted products) or homepage sections reference the record. Bulk deletion validates IDs and is atomic.
+- Author/Publisher deletion remains soft deletion with audit fields; retain their images for history/restoration. Existing product mappings are not rewritten.
+- Lists escape text, eagerly load creator/count data, report correct total/filtered counts, paginate with correct serial numbers and support all-row exports. Active Select2 search excludes hidden/deleted records.
+- No new route, role grant, database column or migration was needed. Existing list/search/product permissions apply.
+
+## Taxonomy
+
+| Reference/current comparison | Confirmed behavior |
+| --- | --- |
+| Category -> Subcategory -> Child Category | Validate the actual ancestor chain; Subcategory edit includes a searchable parent selector |
+| Parent/type changes | Block changes when descendants or product links would become inconsistent; do not silently rewrite mappings |
+| Existing extras | Preserve cover images, descriptions, category type, status and SEO fields |
+| Slugs | Validate creation against the correct table; Category/Subcategory name edits preserve stored URLs; child slugs use their existing editable form |
+| Images | Localized transactional image handling via installed GD library; shared legacy upload helper remains unchanged |
+| Deletion | Protect descendants, product pivots including archived products, homepage category sections and offer category links; bulk checks are atomic |
+| DataTables | Correct counts, serials, sort direction, escaping, legacy missing-parent display and all-row export queries; remove invalid nested table-cell markup |
+| Books shortcuts | Category/Subcategory lists reuse the existing Product List and relation counts; Edition/Subject behavior stays covered by regression tests |
+
+Reference home/header_subject/text_category switches and meta_keywords remain later frontend/SEO decisions. Keep current homepage sections. Converting all legacy taxonomy tables to a uniform soft-delete schema is also a separate decision. No schema migration or historical cleanup was included.
+
+## Book Management
+
+### Stock Report and Update Stocks
+
+- Current balance = initial + signed adjustment + purchase + return - sale, excluding deleted movements. Queue/manual refresh/report share the calculation.
+- Date ranges filter stock_entry_date period movements and matching products; Current Stock remains all-time. Opening and adjustment columns are shown.
+- Preserve stored stock for legacy products with no ledger history. Products with history but no active movements calculate to zero. Exclude virtual bundle parents from the report and preserve their quantities.
+- Refresh uses authenticated/admin/HasAccess-protected POST /stocks/update with AJAX feedback; GET does not write. No full live-catalog refresh or historical backfill was performed during verification.
+- Product images use constrained thumbnails beside wrapped names; columns retain separate movement/balance data.
+
+### Book Reviews
+
+- Existing reviews retain status 1 (published); new customer submissions explicitly use status 0 (pending), with an awaiting-approval message.
+- Customer rating is 1–5 for an active product, with one active submission per user/product, including pending/hidden reviews. A soft-deleted review may be replaced.
+- Admins can edit, publish/hide and single/bulk soft-delete. General testimonials retain optional product/rating, images and long existing comments. Product-linked reviews require ratings.
+- Public product lists/counts/ratings, public review API and homepage rendering use published, nondeleted records. Legacy API mutation/edit endpoints require Sanctum/admin/HasAccess.
+- Moderation migration 2026_12_23_130000 is applied locally: indexed status, audit fields and deleted_at. SQL companion is an alternative deployment artifact, not an additional local execution.
+- Publication filter sits in a separate card above the table. Header actions wrap together; row actions are equal 34px edit/publish-hide/delete icons with accessible labels. Product/reviewer/comment cells wrap.
+- Create/edit product Select2 uses explicit field width and a local dropdown parent to avoid the global theme width expansion.
+
+### Child Books and Edition Linking
+
+- Reuse existing Edition Linking for independent versions, each retaining its price, stock, SKU and metadata; no second parent/child stock structure.
+- Main product order is 0; linked editions use unique positive sort orders. Missing order validates cleanly; omitted group titles default to the main product name.
+- Keep newer-edition cards and expose other active older/main editions on book/stationery pages. Exclude disabled/deleted groups and inactive/deleted products.
+- Unlinking/deleting a group preserves products and stock. A separate Child Books menu/list was not added by this alignment.
+- Edition/Subject Books shortcuts and the later taxonomy/Author/Publisher shortcuts all reuse the existing Product List.
+
+### Remaining verification
+
+1. Browser-check product/bundle forms, tags, preview pages, stock date/current-balance display, refresh feedback, reviews/moderation and older/newer edition navigation.
+2. Browser-check taxonomy and Author/Publisher create/edit/image replacement, deletion guards, parent selection, list alignment and Books links/search/pagination.
+3. Verify staff permissions for existing list/search/actions and protected stock refresh. No role grants were made automatically.
+4. Record populated website/direct/manual orders, cancellations/returns, bundles and public navigation results. Automated/MySQL checks do not replace this QA.
+5. Inspect target schema before deployment and apply required migrations once; consult DATABASE_MASTER_PLAN for details.
+
+---
+
 This file stores module-level requirements for TRSP. Requirements are expected to change as decisions become clearer.
+
+## Scope Clarification - 2026-12-21
+
+Confirmed: ecommerce administration with manually entered product stock and an auditable `stocks` ledger. Purchase/procurement and a standalone warehouse inventory module are outside the active scope; Purchase is to stay hidden. An external POS synchronization integration is not confirmed. Earlier purchase-review or external-stock assumptions are superseded by this clarification.
 
 Some modules already exist in the current panel. Those should usually be corrected or adapted first instead of assuming a full rebuild. Use `documentation/planning/docs/TRSP_EXISTING_PANEL_INVENTORY.md` before large implementation decisions.
 
@@ -18,7 +102,21 @@ Current checkpoint: finish post-upgrade Website checkout, direct-order and POS r
 
 ## 1. Product Management
 
+2026-12-23 form visibility update is implemented. Hide the FAQ/YouTube section while retaining saved content and input values. Tags Add New uses an AJAX Bootstrap modal on normal/bundle create/edit, selects a newly created tag and displays validation errors in place. Existing Tag CRUD remains available.
+
+2026-12-23 tags requirement is implemented with automated and rolled-back local MySQL verification. Manage saved tags through CRUD and select multiple tags through AJAX Select2 search on normal/bundle create/edit. Existing selected values must load on edit and clear correctly when removed. Keep legacy free-text values visible and preserved. Tags used by products or blogs are protected from deletion. New Tag routes require existing permission configuration for non-super-admin users. Browser visual QA remains pending.
+
+2026-12-22 catalog corrections are implemented and automatically verified. Specifications require repeatable items, Country Origin must list existing countries, Catalog Type stays hidden, and Preview Pages supports multiple images. Existing catalog kind is preserved when editing. New books default to the Book catalog kind.
+
 Status: In Progress
+
+Confirmed manual stock requirement, implemented with automated and local MySQL verification on 2026-12-22. Browser and populated-order QA remain pending.
+
+- Use the local reference project's Book Management as a field/flow reference while retaining TRSP's existing product structure.
+- Product creation accepts manual opening stock and records it in `stocks`. Later manual stock changes must also have a corresponding ledger movement.
+- Manual sales and ecommerce order sales deduct through the same ledger; the available product quantity must agree with those movements.
+- Initial/adjustment entries are included in recalculation, with deleted movements excluded. Stock edits are transactional and reject stale deliberate changes. Existing product stock was not bulk backfilled.
+- Existing order payment-timing and negative-stock rules are unchanged by this scope clarification.
 
 Initial requirements:
 
@@ -374,16 +472,17 @@ Open decisions:
 
 ## 19. Review List
 
-Status: Draft
+Status: In Progress (implementation and automated/MySQL verification complete; browser/permission QA pending)
 
-Initial requirements:
+Confirmed implemented requirements - 2026-12-23:
 
-- Review list module will exist
-- Admin should be able to view, moderate, and manage reviews
-- Reviews may connect to products/books and users/customers
+- Product-linked customer rating/comment submissions start pending. Admins can publish, hide, edit and soft-delete them.
+- Published, nondeleted records determine public review lists/counts/ratings and homepage/API visibility.
+- Existing general testimonials remain supported with optional product/rating. Legacy publication and long comments are preserved.
+- Customer ratings are 1–5; products must be active and only one active submission per customer/product is allowed.
+- Existing admin routes are repaired and legacy API mutation/edit routes require Sanctum/admin/HasAccess.
+- See [schema, checks and remaining QA](TRSP_MODULE_REQUIREMENTS.md#book-management).
 
 Open decisions:
 
-- Whether reviews are product-only or also apply to blog/content/portfolio
-- Moderation rules and publish/unpublish workflow
-- Rating-only vs rating plus written review
+- Blog/content/portfolio review scope remains unconfirmed and is not added by this correction.

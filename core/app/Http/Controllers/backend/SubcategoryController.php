@@ -3,12 +3,16 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
+use App\Services\TaxonomyService;
 use App\Models\Subcategory;
 use Illuminate\Http\Request;
-use Illuminate\Validation\Rule;
 
 class SubcategoryController extends Controller
 {
+    public function __construct(private TaxonomyService $taxonomy)
+    {
+    }
+
     public function   index(){
 
 
@@ -18,48 +22,25 @@ class SubcategoryController extends Controller
 
     public function ajaxIndex(Request $request)
     {
-        $columns = array("id");
-
-        $draw = $request->draw;
-        $row = $request->start;
-        $rowperpage = $request->length;
-
-        $columnIndex = $request->order[0]['column'];
-        $columnName = !empty($columns[$columnIndex]) ? $columns[$columnIndex] : $columns[0];
-        $columnSortOrder = $request->order[0]['dir'];
-        $searchValue = $request->search['value'];
-
-        $totalRecords = $totalDRecords = 0;
-        $allData = [];
-
-        if ($searchValue == '') {
-            $query = Subcategory::query();
-
-            $totalSubcategoriesCount = $query->count();
-
-            $records = $query->orderBy($columnName, $columnSortOrder)
-                ->skip($row)
-                ->take($rowperpage)
-                ->get();
-
-
-            $totalRecords = $totalDRecords = !empty($totalSubcategoriesCount) ? $totalSubcategoriesCount : 0;
-        } else {
-            $query = Subcategory::query();
-
-
-            $totalRecords = $query->count();
-
-
-            $query->where('name', 'like', '%' . $searchValue . '%');
-
-            $records = $query->orderBy($columnName, $columnSortOrder)
-                ->skip($row)
-                ->take($rowperpage)
-                ->get();
-
-            $totalDRecords = $totalRecords;
+        $draw = (int) $request->input('draw', 0);
+        $row = max(0, (int) $request->input('start', 0));
+        $length = (int) $request->input('length', 10);
+        $direction = $request->input('order.0.dir') === 'asc' ? 'asc' : 'desc';
+        $search = (string) $request->input('search.value', '');
+        $query = Subcategory::with('category')->withCount('products');
+        $totalRecords = (clone $query)->count();
+        if ($search !== '') {
+            $query->where('name', 'like', '%' . $search . '%');
         }
+        $totalDRecords = (clone $query)->count();
+        $query->orderBy('id', $direction);
+        if ($length !== -1) {
+            $query->skip($row)->take(max(1, min(5000, $length)));
+        } else {
+            $row = 0;
+        }
+        $records = $query->get();
+        $allData = [];
 
         foreach ($records as $key => $subcategory) {
 
@@ -67,35 +48,34 @@ class SubcategoryController extends Controller
             $data = [];
 
 
-            $data[] = '<td>
-            <label class="checkboxs">
+            $data[] = '<label class="checkboxs">
                 <input type="checkbox" class="checked-row" data-value="'.$subcategory->id . '">
                 <span class="checkmarks"></span>
-            </label>
-        </td>';
+            </label>';
 
-            $data[] = ++$key;
+            $data[] = $row + $key + 1;
 
-            $data[] = $subcategory->category->name;
+            $data[] = e($subcategory->category?->name ?? 'Missing category');
 
 
             $data[] = '<div class="productimgname">
     <a href="javascript:void(0);" class="product-img stock-img">
-        <img src="' . image($subcategory->icon) . '" alt="icon">
+        <img src="' . e(image($subcategory->icon)) . '" alt="icon">
     </a>
-    <a href="javascript:void(0);">' . $subcategory->name . '</a>
+    <a href="javascript:void(0);">' . e($subcategory->name) . '</a>
 </div>';
 
 
-            $data[] = '<td>
-            <a class="product-img" >
-            <img src="' . image($subcategory->cover_image) . '" alt="cover_image" style="height: 50px!important;">
-            </a>
-            </td>';
+            $data[] = '<a class="product-img" >
+            <img src="' . e(image($subcategory->cover_image)) . '" alt="cover_image" style="height: 50px!important;">
+            </a>';
 
 
-            $data[] = $subcategory->description;
-            $data[] = '<span class="badge changeStatus ' . ($subcategory->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . ' " style="cursor:pointer;" " data-subcategory-id="' . $subcategory->id . '">' . ($subcategory->status == 1 ? 'Active' : 'Inactive') . '</span>';
+            $data[] = e($subcategory->description);
+            $data[] = '<a class="btn btn-outline-info btn-sm" href="'
+                . route('products.index', ['subcategory_id' => $subcategory->id]) . '">Books ('
+                . (int) $subcategory->products_count . ')</a>';
+            $data[] = '<span class="badge changeStatus ' . ($subcategory->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . ' " style="cursor:pointer;" data-subcategory-id="' . $subcategory->id . '">' . ($subcategory->status == 1 ? 'Active' : 'Inactive') . '</span>';
 
 
             $data[] = '<div class="action-table-data">
@@ -131,199 +111,46 @@ class SubcategoryController extends Controller
 
     public function store(Request $request)
     {
-        // Validate the form data
+        $this->taxonomy->save($request, 'subcategory');
 
-
-        $request->validate([
-            'category_id' => [
-                'required',
-                Rule::exists('categories', 'id'),
-            ],
-            'name' => 'required',
-            'icon' => 'required|image|mimes:jpeg,png,jpg|max:2048',
-            'status' => 'nullable',
-            'description' => 'nullable',
-            'slug' => 'required|unique:categories',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-        ]);
-
-
-        $iconPath =uploadImage($request->file('icon'), 'subcategory/icons');
-        $coverImagePath =uploadImage($request->file('cover_image'), 'subcategory/cover_images');
-
-        $metaImagePath = null;
-        if ($request->hasFile('meta_image')) {
-            $metaImagePath =uploadImage($request->file('meta_image'), 'subcategory/meta_images');
-        }
-
-        // Create a new category instance
-        $subcategory = new Subcategory;
-        $subcategory->category_id = $request->category_id;
-        $subcategory->name = $request->name;
-        $subcategory->slug = $request->slug;
-        $subcategory->description = $request->description;
-        $subcategory->status = $request->status;
-        $subcategory->icon = $iconPath;
-        $subcategory->cover_image = $coverImagePath;
-
-        $subcategory->meta_title = $request->meta_title;
-        $subcategory->meta_description = $request->meta_description;
-        $subcategory->meta_image = $metaImagePath;
-
-
-
-        $subcategory->save();
-
-        // Return a response
         return response()->json(['message' => 'Subcategory added successfully'], 200);
     }
+
     public function edit($id)
     {
         $subcategory = Subcategory::findOrFail($id);
 
-        return view('backend.modules.subcategory.edit', ['subcategory' => $subcategory]);
-    }
-
-    public function update(Request $request)
-    {
-        // Validate the form data
-        $request->validate([
-            'name' => 'required',
-            'icon' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'status' => 'nullable',
-            'description' => 'nullable',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+        return view('backend.modules.subcategory.edit', [
+            'subcategory' => $subcategory,
+            'category' => $subcategory->category,
         ]);
-
-
-        $subcategory = Subcategory::findOrFail($request->id);
-
-        // Upload icon if provided, otherwise retain the previous value
-
-
-        $previousIcon = $subcategory->icon;
-        $previousCoverImage = $subcategory->cover_image;
-        $previousMetaImage = $subcategory->meta_image;
-
-        if ($request->hasFile('icon')) {
-            $iconPath =uploadImage($request->file('icon'), 'subcategory/icons');
-            $subcategory->icon = $iconPath;
-
-            if ($previousIcon) {
-                unlink($previousIcon);
-            }
-        }
-
-        // Upload cover image if provided, otherwise retain the previous value
-        if ($request->hasFile('cover_image')) {
-            $coverImagePath =uploadImage($request->file('cover_image'), 'subcategory/cover_images');
-            $subcategory->cover_image = $coverImagePath;
-
-
-
-            if ($previousCoverImage) {
-                unlink($previousCoverImage);
-            }
-        }
-
-        // Upload meta image if provided, otherwise retain the previous value
-        if ($request->hasFile('meta_image')) {
-            $metaImagePath =uploadImage($request->file('meta_image'), 'subcategory/meta_images');
-            $subcategory->meta_image = $metaImagePath;
-
-            if ($previousMetaImage) {
-                unlink($previousMetaImage);
-            }
-
-        }
-
-        // Update other fields
-        $subcategory->name = $request->name;
-
-        $subcategory->description = $request->description;
-        $subcategory->status = $request->status;
-        $subcategory->meta_title = $request->meta_title;
-        $subcategory->meta_description = $request->meta_description;
-
-        // Save the category
-        $subcategory->save();
-
-        // Return a response
-        return response()->json(['message' => 'Subcategory  updated successfully'], 200);
     }
 
+    public function update(Request $request, $id)
+    {
+        $this->taxonomy->save($request, 'subcategory', (int) $id);
+
+        return response()->json(['message' => 'Subcategory updated successfully'], 200);
+    }
 
     public function destroy($id)
     {
+        Subcategory::findOrFail($id);
+        $this->taxonomy->deleteMany('subcategory', [(int) $id]);
 
-        $subcategory = Subcategory::findOrFail($id);
-
-        $iconPath = $subcategory->icon;
-        $coverImagePath = $subcategory->cover_image;
-        $metaImagePath = $subcategory->meta_image;
-
-
-        $subcategory->delete();
-
-
-        // Unlink the images if they exist
-        if ($iconPath) {
-            unlink($iconPath);
-        }
-        if ($coverImagePath) {
-            unlink($coverImagePath);
-        }
-        if ($metaImagePath) {
-            unlink($metaImagePath);
-        }
-
-
-        return response()->json(['message' => 'Subcategory deleted successfully'], 200);
+        return response()->json(['message' => 'Subcategory deleted successfully', 'success' => true]);
     }
+
     public function destroyAll(Request $request)
     {
-        $token = base64_decode($request->get("token"));
-        $ids = json_decode($token);
+        $this->taxonomy->deleteMany('subcategory', $this->taxonomy->bulkIds($request));
 
-        foreach ($ids as $id) {
-            $subcategory = Subcategory::find($id);
-
-            if ($subcategory) {
-
-                // Store the paths of the images before deleting the subcategory
-                $iconPath = $subcategory->icon;
-                $coverImagePath = $subcategory->cover_image;
-                $metaImagePath = $subcategory->meta_image;
-
-                // Delete the subcategory
-                $subcategory->delete();
-
-
-                // Unlink the images if they exist
-                if ($iconPath) {
-                    unlink($iconPath);
-                }
-                if ($coverImagePath) {
-                    unlink($coverImagePath);
-                }
-                if ($metaImagePath) {
-                    unlink($metaImagePath);
-                }
-            }
-        }
-
-        return back()->with('message', 'Successfully Deleted.');
+        return response()->json(['message' => 'Selected items deleted successfully', 'success' => true]);
     }
-
 
     public function updateStatus(Request $request)
     {
+        $request->validate(['id' => 'required|integer|min:1']);
         $id=$request->id;
         $subcategory = Subcategory::findOrFail($id);
         // Toggle the status

@@ -32,6 +32,13 @@
                 <li class="submenu-open">
                     <h6 class="submenu-hdr">Inventory</h6>
                     <ul>
+                        @if (can_view(route('tags.index')))
+                            <li>
+                                <a href="{{ route('tags.index') }}" class="{{ is_active(Route::currentRouteName(), 'tags') ? 'active' : '' }}">
+                                    <i data-feather="tag"></i><span>Tags</span>
+                                </a>
+                            </li>
+                        @endif
                         <li class="submenu">
                             <a href="javascript:void(0);"
                                 class="@if (is_active(Route::currentRouteName(), 'products')) subdrop active @endif">
@@ -69,7 +76,7 @@
 
                             </ul>
                         </li>
-                        <li class="submenu">
+                        <li class="submenu d-none">
                             <a href="javascript:void(0);"
                                 class="@if (is_active(Route::currentRouteName(), 'purchases')) subdrop active @endif">
                                 <i data-feather="archive"></i><span>Purchase Product</span><span

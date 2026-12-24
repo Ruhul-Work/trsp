@@ -65,7 +65,7 @@ class Author extends Model
 
     public function homeCategory()
     {
-        return $this->belongsToMany(HomeCategory::class, 'author_sections','home_author_id','author_id');
+        return $this->belongsToMany(HomeCategory::class, 'author_sections', 'author_id', 'home_author_id');
     }
 
 }

@@ -1,6 +1,28 @@
 # TRSP Module Dependency Map
 
+## Taxonomy correction implemented and verified
+
+Category/Subcategory/Child Category masters affect product and bundle mappings, dependent selectors, homepage category sections and offer category links. Preserve the completed Edition/Subject shortcuts. Validate parent chains, prevent referenced deletion/reparenting and use localized transactional image handling. See [scope and comparison](TRSP_MODULE_REQUIREMENTS.md#taxonomy). No schema or global helper change is planned.
+
+The corrected masters and category/subcategory Product List shortcuts passed automated and local MySQL checks. Existing Edition/Subject tests pass. No existing product mappings were rewritten. Verify browser flows, staff access and public navigation before rollout.
+
+## Book Management dependencies verified - 2026-12-23
+
+Product manual stock, queued/manual recalculation and report balances share StockLedgerService. Review moderation affects product lists/counts/ratings, the public review API and homepage sections. Edition Linking exposes independent products through older/newer navigation without combining stock or price. Automated and rolled-back local MySQL checks passed. Browser/order QA and permission checks remain pending. See [correction evidence](TRSP_MODULE_REQUIREMENTS.md#book-management).
+
 Use this file before changing any broad module. The goal is to make sure a module change is checked against related modules before implementation.
+
+## Product Tag Dependencies Verified 2026-12-23
+
+Tag Management uses the existing tags table and protects both product_tag and legacy blog_tag links. Normal/bundle forms use saved tag IDs through AJAX Select2. Product saves and tag sync share a transaction. Both relation foreign keys and InnoDB engines are verified locally. New routes remain behind HasAccess. Configure list/create/edit/delete/search permission groups before non-super-admin rollout. Browser QA remains pending.
+
+## Catalog Dependencies Verified 2026-12-22
+
+Product create/edit and bundle forms now share metadata validation, country selection, repeatable specifications and image handling. Normal-product manual stock entries flow through the existing ledger and corrected recalculation. Website cart, checkout, direct order and direct shipping use product quantity limits. Automated verification and a rolled-back local MySQL check passed. Browser and populated-order regression QA remain pending.
+
+## Ecommerce Stock Scope - 2026-12-21
+
+Manual product opening/additional stock -> `stocks` movement -> product available quantity -> manual/ecommerce order deductions. Product create/edit, stock events/recalculation, bundles, cancellation/returns and displayed stock must remain consistent. Purchase visibility is outside that calculation: preserve legacy purchase movements and records. No standalone warehouse module or external POS synchronization is confirmed. This supersedes earlier Purchase QA as the next development focus.
 
 ## Current Dependency Checkpoint - 2026-12-19
 

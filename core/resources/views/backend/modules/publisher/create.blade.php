@@ -194,7 +194,7 @@
 
                 var pattern = /[a-zA-Z0-9\u0980-\u09FF]+/g;
 
-                return name.toLowerCase().match(pattern).join('_');
+                return (name.toLowerCase().match(pattern) || []).join('_');
             }
             // Event listener for name field
             $('#name').on('input', function() {

@@ -36,7 +36,7 @@ class SubjectController extends Controller
         $allData = [];
 
         if ($searchValue == '') {
-            $query = Subject::with('academicClasses:id,name');
+            $query = Subject::with('academicClasses:id,name')->withCount('products');
 
             $totalSubjectsCount = $query->count();
 
@@ -48,7 +48,7 @@ class SubjectController extends Controller
 
             $totalRecords = $totalDRecords = !empty($totalSubjectsCount) ? $totalSubjectsCount : 0;
         } else {
-            $query = Subject::with('academicClasses:id,name');
+            $query = Subject::with('academicClasses:id,name')->withCount('products');
 
 
             $totalRecords = $query->count();
@@ -88,6 +88,10 @@ class SubjectController extends Controller
             </td>';
             $data[] = e($subject->academicClasses->pluck('name')->implode(', ') ?: '-');
             $data[] = $subject->description;
+            // Shortcut: opens the product list filtered to this subject.
+            $data[] = '<a class="btn btn-light btn-sm" href="' . route('products.index', ['subject_id' => $subject->id]) . '" title="View products in this subject">
+            <i class="fa fa-book me-1"></i>' . e($subject->products_count) . '
+        </a>';
             $data[] = '<span class="badge changeStatus ' . ($subject->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" style="cursor:pointer;" data-subject-id="' . $subject->id . '">' . ($subject->status == 1 ? 'Active' : 'Inactive') . '</span>';
 
             $data[] = '<div class="action-table-data">

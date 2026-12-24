@@ -56,6 +56,7 @@
                         <th class="no-sort">Cover Image</th>
                         <th class="no-sort">Classes</th>
                         <th class="no-sort">Description</th>
+                        <th class="no-sort">Products</th>
 
                         <th class="no-sort" width="10px">Status</th>
                         <th class="no-sort" width="10px">Action</th>

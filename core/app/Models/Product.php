@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Collection;
 
 class Product extends Model
 {
@@ -105,6 +106,31 @@ class Product extends Model
         $nextProductId = $lastProductId + 1;
 
         return 'TRSP' . str_pad($nextProductId, 5, '0', STR_PAD_LEFT);
+    }
+
+    public function minimumOrderQuantity(): int
+    {
+        return max(1, (int) ($this->min_order_qty ?? 1));
+    }
+
+    public function specificationItems(): array
+    {
+        $value = (string) $this->specifications;
+        $items = json_decode($value, true);
+
+        // Earlier catalog entries stored one specification per line.
+        if (!is_array($items)) {
+            $items = preg_split('/\R/u', $value) ?: [];
+        }
+
+        return array_values(array_filter($items, function ($item) {
+            return is_string($item) && trim($item) !== '';
+        }));
+    }
+
+    public function maximumOrderQuantity(): int
+    {
+        return max(1, (int) ($this->max_order_qty ?? (get_option('max_order') ?: 10)));
     }
 
 
@@ -214,6 +240,11 @@ class Product extends Model
         return $this->belongsToMany(Category::class);
     }
 
+    public function tags()
+    {
+        return $this->belongsToMany(Tag::class)->withTimestamps();
+    }
+
     public function subcategories()
     {
         return $this->belongsToMany(Subcategory::class);
@@ -242,6 +273,28 @@ class Product extends Model
     public function editionGroupMembership()
     {
         return $this->hasOne(ProductEditionGroupProduct::class, 'product_id');
+    }
+
+    public function linkedEditionProducts(bool $newerOnly = false): Collection
+    {
+        $this->loadMissing('editionGroupMembership.group.groupProducts.product.editionRelation');
+        $membership = $this->editionGroupMembership;
+        $group = $membership?->group;
+
+        if (!$membership || !$group || (int) $group->status !== 1) {
+            return collect();
+        }
+
+        $members = $group->groupProducts->where('product_id', '!=', $this->id);
+        if ($newerOnly) {
+            $members = $members->where('sort_order', '>', $membership->sort_order);
+        } else {
+            $members = $members->sortByDesc('sort_order');
+        }
+
+        return $members->map(fn ($member) => $member->product)
+            ->filter(fn ($product) => $product && (int) $product->status === 1)
+            ->unique('id')->values();
     }
 
     public function subjects()
@@ -278,7 +331,7 @@ class Product extends Model
 
     public function reviews()
     {
-        return $this->hasMany(Review::class);
+        return $this->hasMany(Review::class)->published();
     }
 
 

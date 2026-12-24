@@ -25,11 +25,19 @@ Last reconciled: 2026-12-19. `In Progress` includes implemented features with ou
 
 | Feature | Status | Priority | Owner/Decision | Notes |
 | --- | --- | --- | --- | --- |
+| Stock Report/manual refresh ledger consistency | In Progress | High | Implemented 2026-12-23 | Shared opening/adjustment-aware ledger calculation, entry-date movements and all-time current stock; protected POST refresh. Automated/MySQL checks passed; browser/order/permission QA remains. |
+| Book Reviews route/controller and moderation | In Progress | High | Implemented 2026-12-23 | Protected CRUD, pending/publish/hide/soft-delete, published-only public lists/ratings and scoped migration implemented. Automated/MySQL checks passed; browser/permission QA remains. |
+| Child Books alignment with Edition Linking | In Progress | High | Implemented 2026-12-23 | Reused independent edition products and added older/main navigation alongside newer cards. Group CRUD/navigation/stock preservation tests passed; browser QA remains. See docs/TRSP_MODULE_REQUIREMENTS.md#book-management. |
+| Category/Subcategory reference corrections | In Progress | High | Implemented 2026-12-23 | Parent/deletion/image/list corrections and Category/Subcategory Books shortcuts verified. Both PHP runtimes: 67 tests / 438 assertions; MySQL rollback/render checks passed. Browser/role/navigation QA remains. See docs/TRSP_MODULE_REQUIREMENTS.md#taxonomy. |
+| Book Management reference admin views | In Progress | Medium | Updated 2026-12-23 | Edition/Subject and Category/Subcategory book-list shortcuts are implemented. Dedicated best-seller/low-stock views remain deferred with reporting expansion. |
+| Tag master CRUD and multiple product tags | In Progress | High | User approved 2026-12-23 | CRUD, AJAX Select2, inline creation modal, relation sync, deletion protection and local migrations implemented. Both PHP runtimes passed 37 tests / 196 assertions. Browser and non-super-admin permission setup remain pending. |
+| Manual product stock through stock ledger | In Progress | High | Implemented 2026-12-22 | Opening/manual entries and recalculation fixed. Automated and local rolled-back MySQL checks passed. Browser and populated-order regression QA pending. |
+| Purchase hidden / outside active scope | Implemented 2026-12-22 | High | User confirmed 2026-12-21 | Sidebar menu hidden. Legacy routes, code and data preserved. Browser appearance pending. |
 | Laravel 13 / PHP 8.4 compatibility | Done (compatibility scope) | High | User authorized | 2026-12-17: 18 tests / 42 assertions on both PHP versions; user confirmed login/warning resolution. Full business QA is tracked separately. See `docs/TRSP_LARAVEL_13_UPGRADE.md`. |
 | Post-upgrade business-flow QA | In Progress | High | Current checkpoint | User testing is ongoing; populated checkout/direct/POS orders, totals, sources, invoices, stock, spam, purchase/return and integration results remain to be recorded. |
 | TRSP branding cleanup | Idea | High | Pending | Logo, colors, names, emails, footer/header text |
 | Admin menu cleanup | Idea | High | Pending | Hide/remove unused legacy modules |
-| Publication product fields | Idea | High | Pending | ISBN, author, publisher, subject, edition, pages |
+| Publication product fields | In Progress | High | Implemented 2026-12-22 | Reference metadata and classifications added while retaining existing extras. Local schema applied. Browser QA pending. |
 | Checkout review | In Progress | High | Existing flow retained | Shared shipping and source/spam integration implemented; complete populated-order/payment/stock QA after the upgrade. |
 | Initial TRSP module planning | Done | High | User provided | Captured in `documentation/planning/docs/` |
 | Existing panel module inventory | Done | High | User confirmed | Captured in `documentation/planning/docs/TRSP_EXISTING_PANEL_INVENTORY.md` |
@@ -55,7 +63,7 @@ Last reconciled: 2026-12-19. `In Progress` includes implemented features with ou
 
 | Feature | Status | Priority | Notes |
 | --- | --- | --- | --- |
-| Product form adapted for publications | Idea | High | Rename fields and add metadata |
+| Product form adapted for publications | In Progress | High | Implemented 2026-12-22 with automated verification. Repeatable specifications, existing-country selection, hidden catalog kind and multiple preview pages. Browser QA pending. |
 | Product taxonomy setup | In Progress | High | Category/subcategory/child-category and class-subject product wiring implemented; real-data QA and remaining frontend filters pending |
 | Order source tracking | In Progress | High | Source foundation verified 2026-09-02; Website/POS IDs and order-list filter implemented; saved-order/filter QA, reports and external intake remain |
 | Order spam management | In Progress | High | Website COD Phase 1 user-reviewed 2026-09-13; repeat quarantine/conversion regression QA; POS/App intake and dynamic rules remain later scope |
@@ -72,9 +80,9 @@ Last reconciled: 2026-12-19. `In Progress` includes implemented features with ou
 | Website settings cleanup | In Progress | High | Four configurable shipping keys added to existing Order Settings; verify saved values; wider branding/email/core cleanup remains pending |
 | Legal content editor | Idea | Medium | Admin-managed terms/privacy text |
 | Career management | Idea | Medium | Jobs and applications |
-| Review moderation flow | Idea | Medium | Review listing, moderation, publish control |
+| Review moderation flow | Approved | High | 2026-12-23 reference review found website submission/display and a generic admin page, but admin routes target missing controller methods. Repair product-specific listing, moderation, access and route wiring. |
 | Bulk product import | Idea | Medium | Useful if many books/publications are uploaded |
-| Stock and purchase review | Idea | Medium | Decide if inventory must be precise |
+| Stock and purchase review | Deferred (purchase scope) | Low | Superseded 2026-12-21: no procurement/inventory expansion. Ecommerce ledger consistency is tracked by the manual product stock item above. |
 | Sales and order reports | Idea | Medium | Keep high-signal reports only |
 | Role-based admin access | Idea | High | Admin, order manager, content manager |
 

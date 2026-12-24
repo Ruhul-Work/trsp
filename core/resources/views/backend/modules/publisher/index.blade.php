@@ -53,10 +53,11 @@
                                     <span class="checkmarks"></span>
                                 </label>
                             </th>
-                            <th>ID</th>
+                            <th>SN</th>
                             <th class="no-sort">Name</th>
                             <th class="no-sort">Cover</th>
                             <th class="no-sort">Description</th>
+                            <th class="no-sort">Products</th>
                             <th class="no-sort">Status</th>
                             <th class="no-sort">Created By</th>
                             <th class="no-sort">Action</th>

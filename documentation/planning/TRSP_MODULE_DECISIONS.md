@@ -1,5 +1,64 @@
 # TRSP Module Decisions
 
+## Category/Subcategory corrections implemented
+
+Reuse current taxonomy tables, fields and hierarchy. Validate child ancestry and block referenced deletion/reparent/type changes; keep manual product mappings and historical records intact. Use a localized taxonomy service for transactional image/data operations. Extend the existing Product List for Category/Subcategory book shortcuts while preserving Edition/Subject filters. No route, schema or global helper changes were needed. Reference presentation flags/meta_keywords and uniform taxonomy soft deletion remain later decisions. Both PHP suites and local MySQL checks passed; browser/role/navigation QA remains. See [checkpoint](docs/TRSP_MODULE_REQUIREMENTS.md#taxonomy).
+
+## Approved correction sequence implemented - 2026-12-23
+
+All three corrections below are implemented. Both PHP runtimes passed 45 tests / 294 assertions and rolled-back local MySQL verification passed. Browser/permission/order regression checks remain open. See [behavior, evidence and resume checklist](docs/TRSP_MODULE_REQUIREMENTS.md#book-management).
+
+Implement shared ledger calculation for the queue/manual refresh/report. Opening and signed manual adjustments count toward current balance, deleted movements are excluded, and date filters describe period movements while current stock stays all-time. Preserve legacy quantities with no ledger history and virtual bundle quantities.
+
+Book Reviews will retain existing published content, place new customer reviews into pending moderation, support publish/hide/soft-delete through protected admin routes, and filter public review displays consistently. Existing testimonial CRUD compatibility is retained through the repaired controller.
+
+Child Books alignment will reuse Edition Linking for parent/version grouping, retain newer-edition cards and expose other active linked editions for bidirectional navigation. Each linked product retains its own stock and price. Full frontend redesign and additional report development remain later work.
+
+## Confirmed modernization direction and immediate sequence - 2026-12-23
+
+- The local refarence/trsp project is the old TRSP application and the functional baseline for module comparisons. Rebuild confirmed workflows in the current application's structure using TRSP_CODING_RULES.md, readable code and measured performance improvements.
+- Review each old module against the current implementation, record existing behavior and gaps, and agree which features to keep, adapt or omit. Existing additional current features remain available until the user decides their visibility or scope.
+- The immediate approved sequence was Stock Report/manual refresh correction, Book Reviews route/controller/moderation correction, then Child Books alignment with Edition Linking. Implementation and focused verification are complete; browser/permission/order regression checks remain.
+- The stock correctness repair is an immediate operational fix. Best Selling and additional report development remain later work.
+- After these items are completed, discuss remaining modules and their implementation order with the user using the old/current comparison.
+- Frontend correction is a later phase. Bring across confirmed old TRSP frontend functionality with a new design.
+- A mobile-app ecommerce API is a future requirement. Keep shared business rules in services and presentation/request handling in controllers so admin, website and future API callers can reuse the same behavior.
+
+## Product form visibility and tag modal implemented 2026-12-23
+
+Product FAQ & YouTube Videos is hidden on normal/bundle create/edit while retaining its fields and saved content. Tags Add New opens a Bootstrap modal using the existing tags.store route. A successful AJAX save selects the new tag in the existing multiple selector and preserves the product form. Both PHP runtimes passed 37 tests / 196 assertions. Browser verification remains pending.
+
+## Product tag master implemented 2026-12-23
+
+Reuse the existing tags table for a Tag Management CRUD and searchable Select2 multiple selection on product and bundle create/edit. Add a product_tag pivot and tag soft-delete/audit fields. Retain the legacy product_tags text and blog_tag records. Referenced tags cannot be deleted. Product selection uses saved tag IDs, with no inline creation. New admin routes retain HasAccess checks and require explicit permission configuration/assignment for non-super-admin roles. No user/role grants were changed. Local tag schema and engine/foreign-key migrations are applied. Both PHP versions passed 37 tests / 193 assertions, and rolled-back MySQL verification passed. Browser visual QA remains pending.
+
+## Product upload UI correction approved 2026-12-23
+
+Preview Pages follows the local reference Pages field's multiple-image and drag-and-drop flow, with individual previews styled to fit this panel's Thumb Image. Selections can be added in batches and individual new images removed before save. Specifications uses a round icon-only delete button. Apply the shared controls to normal and bundle create/edit, retaining the existing upload/save contract.
+
+## Product catalog implementation approved 2026-12-21
+
+User corrections approved 2026-12-22. Hide Catalog Type in normal and bundle forms while preserving the saved Book/Stationery value. Specifications use repeatable items with Add/Remove controls and support previously stored text. Country Origin selects existing countries by name. Preview Pages accepts multiple images. Complete remaining catalog verification before closing this phase.
+
+- Implement reference classifications Regular, Upcoming, Pre-order, Award Winning and Must Read in a separate `classification` field. Keep Book/Stationery as Catalog Type for existing website behavior.
+- Publication year accepts text such as February 2026. Add subtitle, exam year, Royal ID, optional unique SKU, country origin, tags, meta keywords, specifications, return policy and per-product minimum/maximum quantities.
+- Retain existing extra publication fields, relations, SEO, FAQ, videos and payment restrictions. Enable validated preview-page uploads and WebP images.
+- Product creation and edits save relations and stock movements transactionally. Opening stock and later manual adjustments use `stocks`; queued calculation must include initial/adjustment and exclude deleted movements.
+- Preserve legacy negative-stock and order/payment timing decisions. Existing stock discrepancies are not bulk backfilled by this change.
+- Implemented and automatically verified on 2026-12-22. Both PHP runtimes passed 32 tests / 144 assertions, and the local migration plus rolled-back MySQL stock verification passed. Interactive browser and populated-order regression QA remain pending. Product maximum quantity overrides the website default, with blank maximum falling back to it. Preview-page uploads replace the current page set, as stated on the form.
+
+## 2026-12-21 - Ecommerce Scope And Manual Stock Ledger
+
+- Status updated 2026-12-22. Opening/manual stock entry and recalculation are implemented with automated and rolled-back MySQL verification. Browser and populated-order QA remain pending.
+- This panel manages ecommerce catalog, customers, orders and associated stock movements. It is not a purchase/procurement or standalone warehouse inventory application.
+- Purchase stays hidden and is outside the active implementation scope. Preserve existing purchase records and code; no deletion or database cleanup is approved.
+- Product creation may accept manually entered opening stock. Record that quantity in `stocks`, then derive/maintain the product's available quantity consistently with the ledger. Manual sales and ecommerce orders deduct through the same stock movement flow.
+- Later manual stock changes must also leave a traceable ledger record; do not overwrite the product quantity without its corresponding stock movement.
+- This supersedes the earlier assumption that stock must arrive from a separate POS system. No external POS synchronization integration is confirmed.
+- `refarence/trsp/` is a local-only Book Management reference for product fields and behavior, ignored in Git. Reuse/adapt relevant ideas; it is not the application being developed.
+- Reconciliation implemented 2026-12-22. Product create/edit use ledger movements and recalculation includes `initial`/`adjustment`, excludes deleted rows and handles empty ledgers. Existing order/cancel/return paths are retained for populated-order regression QA.
+- Existing payment timing/cancellation and negative-stock decisions remain unchanged unless separately revised. Reports, gateway selection and courier requirements remain deferred per the user.
+
 ## 2026-12-20 - Guest Customer Matching and Negative Stock
 
 - Status: confirmed by user.
@@ -130,12 +189,12 @@ Because the existing panel is already being used, confirmed working modules shou
 | Backend | Order management | Modify | High | Website checkout, direct orders and POS Add Sale share configured weight-based shipping; full order/stock/invoice QA pending |
 | Backend | Payment methods | Undecided | High | bKash/Nagad/Rocket/COD decisions needed |
 | Backend | Courier/shipping | Modify | High | Weight-based shipping rule confirmed and integrated; provider booking/API workflow, exceptions and reporting remain open |
-| Backend | Inventory/stock | Undecided | Medium | Needed if physical stock is tracked |
-| Backend | Purchase/supplier | Modify | Medium | Existing purchase flow found; keep if procurement is needed |
+| Backend | Inventory/stock | Modify | High | Ecommerce stock ledger: manual opening/addition and manual/ecommerce sale deductions; no standalone warehouse/procurement module |
+| Backend | Purchase/supplier | Later | Low | Outside active ecommerce scope; keep hidden and preserve legacy records/code |
 | Backend | POS | Modify | Low | Add Sale automatic shipping integrated/user-confirmed; manual override QA pending; order-edit shipping uses the same settings since 2026-12-20 |
 | Backend | Reports | Modify | Medium | Existing report structure exists and should be refined |
 | Backend | Campaign/offers | Undecided | Medium | Discounts, bundles, free shipping, gifts |
-| Backend | Reviews | Modify | Low | Existing review flow found; moderation rules still needed |
+| Backend | Reviews | Modify | Low | Pending/published moderation and protected CRUD implemented; browser/permission QA remains |
 | Backend | Roles/permissions | Keep | High | Existing access control should remain |
 | Backend | Settings | Modify | High | Shipping options integrated into existing Order Settings; wider TRSP cleanup pending |
 | Backend | Firewall/security panel | Undecided | Low | Keep only if actively used |
@@ -163,7 +222,7 @@ Because the existing panel is already being used, confirmed working modules shou
 | Pre-order publications | Undecided | Medium | Useful for upcoming titles |
 | Digital product/download | Undecided | Later | Needed only if PDFs/eBooks are sold |
 | Product landing page with direct order | Modify | High | Reuse the existing product detail page; an inline single-product form must not modify the visitor's cart |
-| Book edition linking | Modify | High | Backend linking group should manage newer-edition forward navigation |
+| Book edition linking | Modify | High | Independent products share older/newer edition navigation; browser QA remains |
 | Career application flow | Undecided | Medium | Public career page with admin review |
 | Cover answer QR pages | Undecided | Medium | Book cover question with answer destination page |
 | Legal content management | Undecided | Medium | Terms, privacy, and similar footer pages |

@@ -88,7 +88,7 @@
                                             <select class="select2EditionLinkedProduct" id="linked_product_selector" style="width: 100%;">
                                                 <option value="">Search Linked Product</option>
                                             </select>
-                                            <small class="text-muted">Select products that should appear as newer editions. Main product will be stored automatically with order `0`.</small>
+                                            <small class="text-muted">Link separately created editions in oldest-to-newest order. The main product has order 0. Each edition keeps its own price and stock; customers can navigate between linked editions.</small>
                                         </div>
                                     </div>
                                 </div>

@@ -1,6 +1,56 @@
 # TRSP Roadmap
 
+## Current handoff after Author and Publisher
+
+Implementation and automated/local MySQL verification are complete: both PHP runtimes passed 75 tests / 544 assertions. Current behavior/comparison details live in MODULE_REQUIREMENTS; dated evidence lives in WORK_LOG.
+
+1. Ready QA: browser/staff-role checks for product/tag/preview forms, stock report/refresh, review moderation/layout, edition navigation, taxonomy and Author/Publisher images/delete guards/Books shortcuts.
+2. Ready QA: public navigation, saved product/bundle metadata and populated order/cancel/return stock regression.
+3. Next module comparison: the user chooses the module and worker after this checkpoint. TEAM_TASKS records available work; it does not automatically allocate it.
+4. Later decisions: reference homepage/SEO flags and uniform taxonomy soft deletion. Best Selling/additional reports, gateway/courier, frontend redesign and the mobile API stay deferred.
+
+Before deployment, verify the target schema and apply required migrations once, including review moderation where not yet applied. Existing staff permissions must cover list/search/actions and protected stock refresh; no grants were made automatically.
+
+The dated checkpoints below are historical. This section controls the current next move.
+
+## Earlier taxonomy checkpoint
+
+Category/Subcategory/Child Category corrections and category/subcategory book-list shortcuts are implemented. PHP 8.3.28 and 8.4.15 each passed 67 tests / 438 assertions; rolled-back MySQL checks and shortcut page rendering passed. Complete the [taxonomy browser/role checklist](TRSP_MODULE_REQUIREMENTS.md#taxonomy), then compare Author followed by Publisher. Existing Edition/Subject shortcuts remain verified. Reports, gateway and courier remain deferred.
+
+## Earlier Book Management implementation sequence - 2026-12-23
+
+The first three items below are implemented and passed 45 tests / 294 assertions on PHP 8.3.28 and 8.4.15 plus rolled-back local MySQL verification. Browser checks, non-super-admin permissions and populated-order regression remain pending. Continue with the [resume checklist](TRSP_MODULE_REQUIREMENTS.md#book-management), then discuss next module priorities. Best Selling and additional reports remain deferred.
+
+## Earlier approved sequence - 2026-12-23
+
+1. Implemented: Stock Report aggregation and manual Update Stocks now agree with opening/manual movements and the ledger.
+2. Implemented: Book Reviews route/controller wiring and product-specific moderation are repaired.
+3. Implemented: old Child Books behavior is aligned through Edition Linking; remaining UI/menu parity is documented.
+4. Hold the next module-priority discussion after the first three items are completed. Continue comparing old TRSP functionality with current coverage, including decisions to keep, adapt or omit features.
+
+Best Selling and additional report work remain later items. Frontend correction is a later phase that brings across confirmed old functionality with a new design. Plan the future mobile-app API around shared services as the current modules are improved.
+
 This roadmap defines a practical order for planning and implementation. It can change as the project direction becomes clearer.
+
+## Latest Tag Checkpoint - 2026-12-23
+
+Tag CRUD and searchable multiple selection on product/bundle create/edit are implemented. Local migrations, InnoDB/foreign-key verification and rolled-back save/load/clear checks passed. Both PHP runtimes passed 37 tests / 193 assertions. Resume with browser Tag CRUD/selection checks and configure Tag permissions for non-super-admin rollout, then continue populated order regression QA.
+
+## Earlier Catalog Checkpoint - 2026-12-22
+
+- Product metadata, reference classifications, publication text and manual stock ledger are implemented. Catalog Type is hidden, Specifications use repeatable items, Country Origin lists saved countries and Preview Pages supports multiple images.
+- Local catalog migration and rolled-back MySQL ledger verification passed. PHP 8.3.28 and 8.4.15 each passed 32 tests / 144 assertions. PHP lint and Blade compilation passed.
+- Purchase sidebar menu is hidden.
+- Resume with browser normal/bundle create/edit checks and populated website/direct/POS order regressions. Chrome tool approval was unavailable during this verification. Reports, gateway and courier remain deferred.
+
+## Earlier Scope And Resume Point - 2026-12-21
+
+- User clarified this is an ecommerce panel, not a Purchase/procurement or standalone inventory system. Purchase stays hidden; preserve legacy records and code.
+- Next development focus: compare Book Management fields in the local `refarence/trsp/` project, then design/implement manual opening stock on product creation with a `stocks` ledger record and consistent manual/ecommerce sale deductions.
+- First reconcile existing product create/edit, stock events and queued recalculation: the current job ignores `initial`/`adjustment` entries. Avoid double counting, silent quantity resets and changes to historical stock without separate authorization.
+- No external POS stock-sync integration is confirmed. Earlier Purchase QA as the next work item is superseded; only the stock movements required for ecommerce remain in scope.
+- Reports are reviewed near project completion; payment gateway choice/testing and courier requirements are deferred by the user. Do not block the product/stock work on these deferred integrations.
+- Older dated checkpoints below retain the history of what was implemented/tested; this section controls the next move.
 
 ## Current Checkpoint - 2026-12-21
 

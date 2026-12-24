@@ -117,7 +117,7 @@ class ProductEditionGroupController extends Controller
 
         DB::transaction(function () use ($validatedData, $linkedMembers, $mainProduct) {
             $group = new ProductEditionGroup();
-            $group->title = $validatedData['title'] ?: $mainProduct->bangla_name;
+            $group->title = ($validatedData['title'] ?? null) ?: $mainProduct->bangla_name;
             $group->main_product_id = $mainProduct->id;
             $group->status = $validatedData['status'] ?? 1;
             $group->notes = $validatedData['notes'] ?? null;
@@ -158,7 +158,7 @@ class ProductEditionGroupController extends Controller
         $mainProduct = Product::findOrFail($validatedData['main_product_id']);
 
         DB::transaction(function () use ($group, $validatedData, $linkedMembers, $mainProduct) {
-            $group->title = $validatedData['title'] ?: $mainProduct->bangla_name;
+            $group->title = ($validatedData['title'] ?? null) ?: $mainProduct->bangla_name;
             $group->main_product_id = $mainProduct->id;
             $group->status = $validatedData['status'] ?? 1;
             $group->notes = $validatedData['notes'] ?? null;
@@ -286,6 +286,12 @@ class ProductEditionGroupController extends Controller
                     'raw_index' => $index,
                 ]);
                 continue;
+            }
+
+            if (!isset($sortOrders[$index])) {
+                throw ValidationException::withMessages([
+                    'sort_order' => 'Every linked edition requires a sort order.',
+                ]);
             }
 
             $linkedMembers->push([

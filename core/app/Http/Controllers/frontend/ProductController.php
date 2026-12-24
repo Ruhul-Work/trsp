@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\Division;
 use App\Models\PaymentMethod;
 use App\Models\Product;
-use App\Models\ProductEditionGroupProduct;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 
@@ -53,24 +52,9 @@ class ProductController extends Controller
         'editionGroupMembership.group.groupProducts.product.editionRelation',
     ]);
 
-    $newerEditionProducts = collect();
-    $currentEditionMembership = $product->editionGroupMembership;
-    $editionGroup = optional($currentEditionMembership)->group;
-
-    if ($currentEditionMembership && $editionGroup && (int) $editionGroup->status === 1) {
-        $newerEditionProducts = $editionGroup->groupProducts
-            ->filter(function (ProductEditionGroupProduct $member) use ($currentEditionMembership) {
-                return (int) $member->sort_order > (int) $currentEditionMembership->sort_order;
-            })
-            ->map(function (ProductEditionGroupProduct $member) {
-                return $member->product;
-            })
-            ->filter(function ($linkedProduct) {
-                return $linkedProduct && (int) $linkedProduct->status === 1;
-            })
-            ->unique('id')
-            ->values();
-    }
+    $newerEditionProducts = $product->linkedEditionProducts(true);
+    $otherEditionProducts = $product->linkedEditionProducts()
+        ->whereNotIn('id', $newerEditionProducts->pluck('id')->all())->values();
 
     $bestSellerIds = Product::bestSeller(20)->pluck('id')->toArray();
     $primaryAuthor = $product->authors->first();
@@ -133,6 +117,7 @@ class ProductController extends Controller
             'product' => $product,
             'productUi' => $productUi,
             'newerEditionProducts' => $newerEditionProducts,
+            'otherEditionProducts' => $otherEditionProducts,
             'directOrderPaymentMethods' => $directOrderPaymentMethods,
             'directOrderDivisions' => $directOrderDivisions,
         ]);
@@ -142,6 +127,7 @@ class ProductController extends Controller
         'product' => $product,
         'productUi' => $productUi,
         'newerEditionProducts' => $newerEditionProducts,
+            'otherEditionProducts' => $otherEditionProducts,
         'directOrderPaymentMethods' => $directOrderPaymentMethods,
         'directOrderDivisions' => $directOrderDivisions,
     ]);

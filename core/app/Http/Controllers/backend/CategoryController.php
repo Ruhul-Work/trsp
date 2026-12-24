@@ -3,11 +3,16 @@
 namespace App\Http\Controllers\backend;
 
 use App\Http\Controllers\Controller;
+use App\Services\TaxonomyService;
 use App\Models\Category;
 use Illuminate\Http\Request;
 
 class CategoryController extends Controller
 {
+    public function __construct(private TaxonomyService $taxonomy)
+    {
+    }
+
 
     public function index()
     {
@@ -20,48 +25,25 @@ class CategoryController extends Controller
 
     public function ajaxIndex(Request $request)
     {
-        $columns = array("id");
-
-        $draw = $request->draw;
-        $row = $request->start;
-        $rowperpage = $request->length;
-
-        $columnIndex = $request->order[0]['column'];
-        $columnName = !empty($columns[$columnIndex]) ? $columns[$columnIndex] : $columns[0];
-        $columnSortOrder = $request->order[0]['dir'];
-        $searchValue = $request->search['value'];
-
-        $totalRecords = $totalDRecords = 0;
-        $allData = [];
-
-        if ($searchValue == '') {
-            $query = Category::query();
-
-            $totalCategoriesCount = $query->count();
-
-            $records = $query->orderBy($columnName, $columnSortOrder)
-                ->skip($row)
-                ->take($rowperpage)
-                ->get();
-
-
-            $totalRecords = $totalDRecords = !empty($totalCategoriesCount) ? $totalCategoriesCount : 0;
-        } else {
-            $query = Category::query();
-
-
-            $totalRecords = $query->count();
-
-
-            $query->where('name', 'like', '%' . $searchValue . '%');
-
-            $records = $query->orderBy($columnName, $columnSortOrder)
-                ->skip($row)
-                ->take($rowperpage)
-                ->get();
-
-            $totalDRecords = $totalRecords;
+        $draw = (int) $request->input('draw', 0);
+        $row = max(0, (int) $request->input('start', 0));
+        $length = (int) $request->input('length', 10);
+        $direction = $request->input('order.0.dir') === 'asc' ? 'asc' : 'desc';
+        $search = (string) $request->input('search.value', '');
+        $query = Category::withCount('products');
+        $totalRecords = (clone $query)->count();
+        if ($search !== '') {
+            $query->where('name', 'like', '%' . $search . '%');
         }
+        $totalDRecords = (clone $query)->count();
+        $query->orderBy('id', $direction);
+        if ($length !== -1) {
+            $query->skip($row)->take(max(1, min(5000, $length)));
+        } else {
+            $row = 0;
+        }
+        $records = $query->get();
+        $allData = [];
 
         foreach ($records as $key => $category) {
 
@@ -69,32 +51,31 @@ class CategoryController extends Controller
             $data = [];
 
 
-            $data[] = '<td>
-            <label class="checkboxs">
+            $data[] = '<label class="checkboxs">
                 <input type="checkbox" class="checked-row" data-value="' . $category->id . '">
                 <span class="checkmarks"></span>
-            </label>
-        </td>';
+            </label>';
 
-            $data[] = ++$key;
+            $data[] = $row + $key + 1;
 
 
             $data[] = '<div class="productimgname">
     <a href="javascript:void(0);" class="product-img stock-img">
-        <img src="' . image($category->icon) . '" alt="icon">
+        <img src="' . e(image($category->icon)) . '" alt="icon">
     </a>
-    <a href="javascript:void(0);">' . $category->name . '</a>
+    <a href="javascript:void(0);">' . e($category->name) . '</a>
 </div>';
 
 
-            $data[] = '<td>
-            <a class="product-img" >
-            <img src="' . image($category->cover_image) . '" alt="cover_image" style="height: 50px!important;">
-            </a>
-            </td>';
+            $data[] = '<a class="product-img" >
+            <img src="' . e(image($category->cover_image)) . '" alt="cover_image" style="height: 50px!important;">
+            </a>';
 
 
-            $data[] = $category->description;
+            $data[] = e($category->description);
+            $data[] = '<a class="btn btn-outline-info btn-sm" href="'
+                . route('products.index', ['category_id' => $category->id]) . '">Books ('
+                . (int) $category->products_count . ')</a>';
 
             $data[] = '<span class="badge changeStatus ' . ($category->status == 1 ? 'badge-linesuccess' : 'badge-linedanger') . '" style="cursor:pointer;" data-category-id="' . $category->id . '">' . ($category->status == 1 ? 'Active' : 'Inactive') . '</span>';
 
@@ -137,54 +118,10 @@ class CategoryController extends Controller
 
     public function store(Request $request)
     {
-        // Validate the form data
-        $request->validate([
-            'name' => 'required',
-            'type' => 'required',
-            'icon' => 'required|image|mimes:jpeg,png,jpg|max:2048',
-            'status' => 'nullable',
-            'description' => 'nullable',
-            'slug' => 'required|unique:categories',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
+        $this->taxonomy->save($request, 'category');
 
-        ]);
-
-        //uploadImage in helper function
-
-        $iconPath = uploadImage($request->file('icon'), 'category/icons');
-
-        $coverImagePath = uploadImage($request->file('cover_image'), 'category/cover_images');
-
-        $metaImagePath = null;
-
-        if ($request->hasFile('meta_image')) {
-            $metaImagePath = uploadImage($request->file('meta_image'), 'category/meta_images');
-        }
-
-        // Create a new category instance
-        $category = new Category;
-        $category->name = $request->name;
-        $category->slug = $request->slug;
-        $category->description = $request->description;
-        $category->status = $request->status;
-        $category->type = $request->type;
-        $category->icon = $iconPath;
-        $category->cover_image = $coverImagePath;
-
-        $category->meta_title = $request->meta_title;
-        $category->meta_description = $request->meta_description;
-        $category->meta_image = $metaImagePath;
-
-
-        $category->save();
-
-        // Return a response
         return response()->json(['message' => 'Category added successfully'], 200);
     }
-
 
     public function edit($id)
     {
@@ -194,143 +131,31 @@ class CategoryController extends Controller
     }
 
 
-    public function update(Request $request)
+    public function update(Request $request, $id)
     {
-        // Validate the form data
-        $request->validate([
-            'name' => 'required',
-            'icon' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'status' => 'nullable',
-            'description' => 'nullable',
-            'cover_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-            'meta_title' => 'nullable',
-            'meta_description' => 'nullable',
-            'meta_image' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
-        ]);
+        $this->taxonomy->save($request, 'category', (int) $id);
 
-
-        $category = Category::findOrFail($request->id);
-
-
-        $previousIcon = $category->icon;
-        $previousCoverImage = $category->cover_image;
-        $previousMetaImage = $category->meta_image;
-
-
-        // Upload icon if provided, otherwise retain the previous value
-        if ($request->hasFile('icon')) {
-            $iconPath = uploadImage($request->file('icon'), 'category/icons');
-            $category->icon = $iconPath;
-
-            if ($previousIcon) {
-                unlink($previousIcon);
-            }
-        }
-
-        // Upload cover image if provided, otherwise retain the previous value
-        if ($request->hasFile('cover_image')) {
-            $coverImagePath = uploadImage($request->file('cover_image'), 'category/cover_images');
-            $category->cover_image = $coverImagePath;
-
-            if ($previousCoverImage) {
-                unlink($previousCoverImage);
-            }
-        }
-
-        // Upload meta image if provided, otherwise retain the previous value
-        if ($request->hasFile('meta_image')) {
-            $metaImagePath = uploadImage($request->file('meta_image'), 'category/meta_images');
-            $category->meta_image = $metaImagePath;
-
-            if ($previousMetaImage) {
-                unlink($previousMetaImage);
-            }
-        }
-
-        // Update other fields
-        $category->name = $request->name;
-        $category->type = $request->type;
-        $category->description = $request->description;
-        $category->status = $request->status;
-        $category->meta_title = $request->meta_title;
-        $category->meta_description = $request->meta_description;
-
-        // Save the category
-        $category->save();
-
-        // Return a response
-        return response()->json(['message' => 'Category  updated successfully'], 200);
+        return response()->json(['message' => 'Category updated successfully'], 200);
     }
-
 
     public function destroy($id)
     {
-        // Find the category by ID
-        $category = Category::findOrFail($id);
+        Category::findOrFail($id);
+        $this->taxonomy->deleteMany('category', [(int) $id]);
 
-        // Store the paths of the images before deleting the category
-        $iconPath = $category->icon;
-        $coverImagePath = $category->cover_image;
-        $metaImagePath = $category->meta_image;
-
-        // Delete the category
-        $category->delete();
-        // Unlink the images if they exist
-        if (isset($iconPath) && file_exists($iconPath)) {
-            unlink($iconPath);
-        }
-        if (isset($coverImagePath) && file_exists($coverImagePath)) {
-            unlink($coverImagePath);
-        }
-        if (isset($metaImagePath) && file_exists($metaImagePath)) {
-            unlink($metaImagePath);
-        }
-        // Return a response
-        // return response()->json(['message' => 'Category deleted successfully'], 200);
-        return response()->json(['message' => 'Category deleted successfully', 'success' => true], 200);
+        return response()->json(['message' => 'Category deleted successfully', 'success' => true]);
     }
-
 
     public function destroyAll(Request $request)
     {
-        $token = base64_decode($request->get("token"));
-        $ids = json_decode($token);
+        $this->taxonomy->deleteMany('category', $this->taxonomy->bulkIds($request));
 
-        foreach ($ids as $id) {
-            $category = Category::find($id);
-            if ($category) {
-
-                // Store the paths of the images before deleting the category
-                $iconPath = $category->icon;
-                $coverImagePath = $category->cover_image;
-                $metaImagePath = $category->meta_image;
-
-                // Delete the category
-                $category->delete();
-
-                // Unlink the images if they exist
-
-                if (isset($iconPath) && file_exists($iconPath)) {
-                    unlink($iconPath);
-                }
-
-                if (isset($coverImagePath) && file_exists($coverImagePath)) {
-                    unlink($coverImagePath);
-                }
-
-                if (isset($metaImagePath) && file_exists($metaImagePath)) {
-                    unlink($metaImagePath);
-                }
-
-            }
-        }
-
-        return back()->with('success', 'Successfully Deleted.');
+        return response()->json(['message' => 'Selected items deleted successfully', 'success' => true]);
     }
-
 
     public function updateStatus(Request $request)
     {
+        $request->validate(['id' => 'required|integer|min:1']);
         $id = $request->id;
         $category = Category::findOrFail($id);
 
