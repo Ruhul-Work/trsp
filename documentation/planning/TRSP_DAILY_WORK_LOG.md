@@ -2,6 +2,20 @@
 
 Short daily summary for reporting. Newest date first.
 
+## Date: 2026-12-24
+
+**ID:** BFT4
+
+project: TRSP E-commerce
+
+1. Compared the old TRSP order workflow with the current one (statuses, intake, payment, stock, packing, feedback) and listed the gaps. -45 min
+2. Matched order status IDs with old TRSP across order lists, reports and tracking, and safely converted the existing local orders. -90 min
+3. Made admin order actions safer: status, stock, delete and payment changes save together or not at all, and the same payment cannot be saved twice. -90 min
+4. Added the Representative module (list, add, edit, delete, permissions) and an optional Representative selection on manual order create/edit, with an order list filter. -90 min
+5. Placed the Representative field beside Sale Date on the manual order screens. -15 min
+6. Compared the old Call Confirmation and staff assignment flow and listed the decisions needed. -40 min
+7. Ran tests (109 passed on PHP 8.3 and 8.4), checked the local database with rollback and updated the planning documents. -30 min
+
 ## Date: 2026-12-23
 
 **Updated:** 17:37 (Bangladesh time). Durations below are estimates; task time was not tracked separately.

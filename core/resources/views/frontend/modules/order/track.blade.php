@@ -86,7 +86,7 @@
 
                 if (data.is_cancelled || data.is_returned) {
                     statusBadge.className = 'badge bg-danger text-white';
-                } else if (data.status_id == 7) {
+                } else if (data.status_id == {{ \App\Models\OrderStatus::COMPLETED }}) {
                     statusBadge.className = 'badge badge-success';
                 } else {
                     statusBadge.className = 'badge text-dark' ;

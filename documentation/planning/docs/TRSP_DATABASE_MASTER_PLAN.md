@@ -1,5 +1,35 @@
 # TRSP Database Master Plan
 
+## 2026-12-26 support/permission slice applied locally
+
+User approved live role inheritance with additive per-user extras and the next Order support slice. Add nullable users.extra_permissions JSON, preserving legacy user_permission as a compatibility snapshot; initialize extras as stored permission IDs minus the current role template, without changing role definitions. Existing historical intent for overlapping manual grants is not recoverable; explicitly saved extras after rollout remain independent even if also in the role. Add nullable indexed orders.support_user_id referencing users with restricted deletion, nullable estimate_date, and nullable order_logs.reason for per-event notes. Existing orders remain unassigned; no stock/payment/history rewrite. Deliver scoped Laravel migration and SQL alternative; use existing order_logs, not another support history table. Assignment/notes get permission catalogue entries with no automatic grants.
+
+Migration `2026_12_26_100000` is applied to local royal; SQL alternative is `2026_12_26_trsp_order_support_and_user_extras.sql`. Original-column fingerprints for users/orders/logs/roles/stocks/items/transactions/products are unchanged. Two catalogue rows were added, no role template or direct new-action grant was changed. Rolled-back MySQL support writes and SQL cursor-backfill checks passed; evidence in WORK_LOG. Apply the scoped migration to other deployments before using this code.
+
+## Representative foundation applied locally — 2026-12-24
+
+Migration 2026_12_24_140000 is Ran. representatives uses InnoDB with id/name/phone/address/status, actor audit fields, timestamps and soft deletion. Name/phone/status are indexed; phone is not unique. orders.representative_id is nullable/indexed with ON DELETE RESTRICT. Existing 34 orders remain null; no reference/history attribution was imported or backfilled. Customer/user/shipping identity remains separate, with no duplicate shipping Representative column.
+
+Four new View/Create/Edit/Delete permission catalogue rows were added under Representatives; all previous permission rows and all user grants are unchanged. No staff access was automatically assigned.
+
+Migration verification preserved the seven existing business-table fingerprints (ignoring the new null column) and users. Rolled-back MySQL checks preserved all nine affected table fingerprints after master/order creation, inactive edit preservation, audited unlink and deletion guards. No QA rows remain. The SQL alternative compiled and its aligned-schema rerun changed no orders/master/permissions. Protect linked records including deleted orders through the service; deactivation preserves selectable historical attribution.
+
+## Order correctness foundation applied locally — 2026-12-24
+
+Migration 2026_12_24_130000 added nullable unique order_logs.request_key (UUID). Old logs remain null; no payment/snapshot backfill occurred. Reuse order_logs for the durable manual payment batch receipt: payment rows, recalculated order status and keyed audit commit together under the order lock. Replay keys are order/operator-bound and remain after payment soft deletion.
+
+orders, orders_items, stocks, products, order_transactions, order_logs and pending_stock_updates were all InnoDB. Migration preserves these seven tables' existing-row fingerprints. Rolled-back MySQL stock/payment/audit/delete integration also restored all fingerprints with no retained QA rows. The SQL alternative compiled and passed an aligned-schema no-op; the Laravel migration performed the actual schema installation. Re-run is guarded by column/index checks; no engine conversion was needed.
+
+## Status semantic alignment applied locally — 2026-12-24
+
+Migration 2026_12_24_120000 is Ran locally. Snapshot: storage/app/private/order-status-alignment/20261224_102419_110933.json (ignored/private, not committed). Snapshot comparison verified all 34 order references: Pending 0=24, Confirmed 1=1, Completed 4=2, Cancelled 5=4, Hold 7=3, including deleted orders. Canonical master contains all 9 rows. Re-running alignment remaps zero records. orders.order_status_id is already a non-null signed int without a default, so no type/default alteration was needed.
+
+order_logs.status_scheme was added with legacy_current_v1 as its default; original JSON is retained and new model logs explicitly use trsp_reference_v1. The standalone SQL alternative passed session-only MySQL temporary-table checks (all legacy IDs, zero insertion, rerun, mode restoration and custom-map rejection); it was not run against live business tables.
+
+User requested old TRSP IDs 0–7 in the current status master, with existing Return retained as extension 8. Existing orders (including deleted rows) must be remapped once by meaning: 1->0, 2->1, 3->2, 4->3, 5->5, 6->8, 7->4, 8->7. Use one CASE update, not sequential overlapping updates. Guard canonical fingerprints, unknown/custom references and transactional engines. Preserve a pre-alignment snapshot; do not alter stock/payment/totals.
+
+MySQL Pending ID 0 requires NO_AUTO_VALUE_ON_ZERO when inserting the canonical rows; restore the session SQL mode afterward. Historical order_logs JSON retains original IDs and receives a legacy scheme marker; new logs identify the reference scheme. Forward migration and its standalone SQL alternative must be guarded against a second remap. No Representative table exists locally; its master/order link needs a separate future migration and implementation assignment.
+
 ## Book review moderation applied locally 2026-12-23
 
 Migration 2026_12_23_130000 is Ran locally. reviews, products, stocks, pending_stock_updates and edition group tables were verified as InnoDB before rolled-back integration checks. Synthetic review moderation/edition navigation passed with no retained fixtures. The companion SQL was not executed. No additional edition/stock schema was required. See [verification](TRSP_MODULE_REQUIREMENTS.md#book-management).

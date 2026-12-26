@@ -329,6 +329,15 @@
 
 
                                             <div class="row mt-2">
+                                                @include('backend.modules.pos.partials.representative')
+                                                <div class="col-md-6">
+                                                    <div class="form-group">
+                                                        <label for="sale_date">Sale Date: <i class="fa fa-asterisk text-danger"></i></label>
+                                                        <input id="sale_date" type="date" class="form-control" name="sale_date">
+                                                    </div>
+                                                </div>
+                                            </div>
+                                            <div class="row mt-2">
                                                 <div class="col-md-3">
                                                     <div class="form-group">
                                                         <label>Full Name: <i class="fa fa-asterisk"
@@ -358,14 +367,6 @@
                                                             <small>(Alternative)</small></label>
                                                         <input id="phone_alt" type="text" class="form-control "
                                                             name="phone_alt">
-                                                    </div>
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <div class="form-group">
-                                                        <label>Sale Date: <i class="fa fa-asterisk"
-                                                                style="color:red"></i></label>
-                                                        <input id="sale_date" type="date" class="form-control "
-                                                            name="sale_date">
                                                     </div>
                                                 </div>
                                                 <div class="col-md-3">
@@ -642,6 +643,14 @@
     <script src="https://cdnjs.cloudflare.com/ajax/libs/toastr.js/latest/js/toastr.min.js"></script>
 
     <script type="text/javascript">
+            $(document).ready(function() {
+                $('#representative_id').select2({
+                    width: '100%',
+                    allowClear: true,
+                    placeholder: 'Select Representative'
+                });
+            });
+
         $(document).ready(function() {
             $('#coupon_code').change(function() {
                 var couponCode = $(this).val();

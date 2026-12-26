@@ -5,11 +5,14 @@ use App\Models\City;
 use App\Models\Coupon;
 use App\Models\CouponUsage;
 use App\Models\Order;
+use App\Models\OrderLog;
+use App\Models\OrderStatus;
 use App\Models\OrderItem;
 use App\Models\OrderSource;
 use App\Models\OrderShipping;
 use App\Models\OrderTransaction;
 use App\Models\PaymentMethod;
+use App\Models\Permission;
 use App\Models\Product;
 use App\Models\Stock;
 use App\Models\User;
@@ -18,22 +21,411 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Facades\Validator;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class OrderService
 {
+    // Capability URIs checked through the permission system (see TRSP_MODULE_DECISIONS.md, 2026-12-26).
+    // The two stage URIs are not routes: they only exist as permission slugs.
+    public const URGENT_URI = 'backend/orders/urgent';
+    public const ASSIGN_PACKAGER_URI = 'backend/orders/assign-packager';
+    public const PACKAGING_STAGE_URI = 'backend/orders/stage/packaging';
+    public const COMPLETED_STAGE_URI = 'backend/orders/stage/completed';
+
     protected $cartService;
     protected $spamOrderService;
     protected $shippingChargeService;
+    protected RepresentativeService $representativeService;
 
     public function __construct(
         CartService $cartService,
         SpamOrderService $spamOrderService,
-        ShippingChargeService $shippingChargeService
+        ShippingChargeService $shippingChargeService,
+        RepresentativeService $representativeService
     )
     {
         $this->cartService = $cartService;
         $this->spamOrderService = $spamOrderService;
         $this->shippingChargeService = $shippingChargeService;
+        $this->representativeService = $representativeService;
+    }
+
+    private function lockedOrders(array $ids, bool $withDeleted = false)
+    {
+        Validator::make(['ids' => $ids], [
+            'ids' => 'required|array|min:1',
+            'ids.*' => 'required|integer|min:1',
+        ])->validate();
+        $ids = array_values(array_unique(array_map('intval', $ids)));
+        $query = $withDeleted ? Order::withTrashed() : Order::query();
+        $orders = $query->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+        if ($orders->count() !== count($ids)) {
+            throw ValidationException::withMessages(['order_ids' => 'One or more orders no longer exist. Reload the list.']);
+        }
+        return $orders;
+    }
+
+    public function updateStatuses(array $ids, int $status): void
+    {
+        Validator::make(['status' => $status], ['status' => [Rule::in(array_keys(OrderStatus::LABELS))]])->validate();
+        DB::transaction(function () use ($ids, $status) {
+            foreach ($this->lockedOrders($ids) as $order) {
+                if ($this->applyStatus($order, $status)) {
+                    $order->logAction('Order Status Updated');
+                }
+            }
+        }, 3);
+    }
+
+    public function eligibleSupportUsers()
+    {
+        $eligiblePermissions = Permission::all()->filter(function ($permission) {
+            return array_intersect(
+                ['backend/orders', 'backend/orders/ajax', 'backend/orders/update-status'],
+                array_map('trim', explode(',', $permission->slug ?? ''))
+            ) !== [];
+        })->pluck('id')->all();
+
+        return User::where('is_admin', 1)->where('status', 1)->with('role')->orderBy('name')->get()
+            ->filter(fn ($user) => (int) $user->user_role === 1
+                || array_intersect($eligiblePermissions, $user->effectivePermissionIds()) !== [])->values();
+    }
+
+    public function assignSupport(array $ids, ?int $userId): void
+    {
+        abort_unless(Auth::user()?->canAccessUri('backend/orders/assign-support'), 403);
+        DB::transaction(function () use ($ids, $userId) {
+            $orders = $this->lockedOrders($ids);
+            if ($userId !== null) {
+                $user = User::whereKey($userId)->lockForUpdate()->first();
+                if (!$user || (int) $user->is_admin !== 1 || (int) $user->status !== 1
+                    || !collect(['backend/orders', 'backend/orders/ajax', 'backend/orders/update-status'])
+                        ->contains(fn ($uri) => $user->canAccessUri($uri))) {
+                    throw ValidationException::withMessages(['support_user_id' => 'Choose an active staff member with order access.']);
+                }
+            }
+            foreach ($orders as $order) {
+                if (($order->support_user_id === null ? null : (int) $order->support_user_id) === $userId) {
+                    continue;
+                }
+                $order->support_user_id = $userId;
+                $order->save();
+                $order->logAction($userId === null ? 'Support staff unassigned' : 'Support staff assigned');
+            }
+        }, 3);
+    }
+
+    public function addSupportNote(int $orderId, string $note): void
+    {
+        abort_unless(Auth::user()?->canAccessUri('backend/orders/support-note'), 403);
+        $note = trim($note);
+        Validator::make(['note' => $note], ['note' => 'required|string|max:2000'])->validate();
+        DB::transaction(function () use ($orderId, $note) {
+            $order = $this->lockedOrders([$orderId])->first();
+            $order->logAction('Internal support note added', null, $note);
+        }, 3);
+    }
+
+    /**
+     * Stage capability check shared by the status update and the status dialog.
+     * Packaging and On The Way need "Packaging Actions"; Completed needs "Mark Completed".
+     * Other statuses only need the Order Update permission checked by the caller.
+     */
+    public static function canMoveToStatus(?User $user, int $status): bool
+    {
+        if (!$user) {
+            return false;
+        }
+        if (in_array($status, [OrderStatus::PACKAGING, OrderStatus::ON_THE_WAY], true)) {
+            return $user->canAccessUri(self::PACKAGING_STAGE_URI);
+        }
+        if ($status === OrderStatus::COMPLETED) {
+            return $user->canAccessUri(self::COMPLETED_STAGE_URI);
+        }
+
+        return true;
+    }
+
+    /**
+     * Mark or clear the urgent flag. Orders that already have the requested value are skipped.
+     */
+    public function setUrgent(array $ids, bool $urgent): void
+    {
+        abort_unless(Auth::user()?->canAccessUri(self::URGENT_URI), 403);
+        DB::transaction(function () use ($ids, $urgent) {
+            foreach ($this->lockedOrders($ids) as $order) {
+                if ((bool) $order->is_urgent === $urgent) {
+                    continue;
+                }
+                $order->is_urgent = $urgent ? 1 : 0;
+                $order->save();
+                $order->logAction($urgent ? 'Marked urgent' : 'Urgent flag cleared');
+            }
+        }, 3);
+    }
+
+    /**
+     * Active admin users who may pack orders: super admins and users granted the packaging capability.
+     */
+    public function eligiblePackagers()
+    {
+        $eligiblePermissions = Permission::all()->filter(function ($permission) {
+            return in_array(self::PACKAGING_STAGE_URI, array_map('trim', explode(',', $permission->slug ?? '')), true);
+        })->pluck('id')->all();
+
+        return User::where('is_admin', 1)->where('status', 1)->with('role')->orderBy('name')->get()
+            ->filter(fn ($user) => (int) $user->user_role === 1
+                || array_intersect($eligiblePermissions, $user->effectivePermissionIds()) !== [])->values();
+    }
+
+    public function assignPackager(array $ids, ?int $userId): void
+    {
+        abort_unless(Auth::user()?->canAccessUri(self::ASSIGN_PACKAGER_URI), 403);
+        DB::transaction(function () use ($ids, $userId) {
+            $orders = $this->lockedOrders($ids);
+            if ($userId !== null) {
+                $user = User::whereKey($userId)->lockForUpdate()->first();
+                if (!$user || (int) $user->is_admin !== 1 || (int) $user->status !== 1
+                    || !$user->canAccessUri(self::PACKAGING_STAGE_URI)) {
+                    throw ValidationException::withMessages(['packager_id' => 'Choose an active staff member with the packaging permission.']);
+                }
+            }
+            foreach ($orders as $order) {
+                if (($order->packager_id === null ? null : (int) $order->packager_id) === $userId) {
+                    continue;
+                }
+                $order->packager_id = $userId;
+                $order->save();
+                $order->logAction($userId === null ? 'Packager unassigned' : 'Packager assigned');
+            }
+        }, 3);
+    }
+
+    /**
+     * Record that invoices were printed. Uses direct updates so printing does not change
+     * updated_by or add a history row for every reprint.
+     */
+    public function recordPrints(array $ids): void
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), fn ($id) => $id > 0)));
+        if ($ids === []) {
+            return;
+        }
+        $now = now();
+        $userId = Auth::id();
+        DB::transaction(function () use ($ids, $now, $userId) {
+            DB::table('orders')->whereIn('id', $ids)->whereNull('first_printed_at')->update([
+                'first_printed_at' => $now,
+                'first_printed_by' => $userId,
+            ]);
+            DB::table('orders')->whereIn('id', $ids)->update([
+                'last_printed_at' => $now,
+                'last_printed_by' => $userId,
+                'print_count' => DB::raw('print_count + 1'),
+            ]);
+        }, 3);
+    }
+
+    public function updateAdminStatuses(array $ids, int $status, ?string $reason = null, ?int $estimateDays = null): void
+    {
+        abort_unless(Auth::user()?->canAccessUri('backend/orders/update-status'), 403);
+        $reason = trim($reason ?? '');
+        Validator::make(['status' => $status, 'reason' => $reason, 'estimate_days' => $estimateDays], [
+            'status' => ['required', Rule::in(array_keys(OrderStatus::LABELS))],
+            'reason' => 'nullable|string|max:2000',
+            'estimate_days' => 'nullable|integer|min:1|max:10',
+        ])->validate();
+        if ($estimateDays !== null && $status !== OrderStatus::CONFIRMED) {
+            throw ValidationException::withMessages(['estimate_days' => 'An estimate can only be set with confirmation.']);
+        }
+        abort_unless(self::canMoveToStatus(Auth::user(), $status), 403,
+            'Your permissions do not allow moving orders to ' . OrderStatus::LABELS[$status] . '.');
+        DB::transaction(function () use ($ids, $status, $reason, $estimateDays) {
+            foreach ($this->lockedOrders($ids) as $order) {
+                $previous = (int) $order->order_status_id;
+                if ($previous === OrderStatus::ON_THE_WAY
+                    && in_array($status, [OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::CALL_NOT_PICKED], true)) {
+                    throw ValidationException::withMessages(['status_id' => 'An order on the way cannot return to a call-confirmation stage.']);
+                }
+                if ($previous !== $status && in_array($status, [OrderStatus::CANCELLED, OrderStatus::HOLD], true) && $reason === '') {
+                    throw ValidationException::withMessages(['reason' => 'A reason is required for Cancelled or Hold.']);
+                }
+                $changed = $this->applyStatus($order, $status);
+                // A repeated confirmation must not keep moving its estimate forward.
+                if ($estimateDays !== null && ($previous !== $status || $order->estimate_date === null)) {
+                    $order->estimate_date = now()->addDays($estimateDays)->toDateString();
+                    $order->save();
+                    $changed = true;
+                }
+                if ($changed) {
+                    $order->logAction('Order Status Updated', null, $reason === '' ? null : $reason);
+                }
+            }
+        }, 3);
+    }
+
+    private function applyStatus(Order $order, int $status): bool
+    {
+        $previous = (int) $order->order_status_id;
+        if ($previous === $status) {
+            return false;
+        }
+        $order->order_status_id = $status;
+        if ($status === OrderStatus::CONFIRMED) {
+            $order->confirm_at = now();
+        }
+        if ($status === OrderStatus::COMPLETED) {
+            $order->completed_at = now();
+        }
+        $order->save();
+        $releasedStatuses = [OrderStatus::CANCELLED, OrderStatus::HOLD];
+        if (in_array($status, $releasedStatuses, true)) {
+            $this->releaseOrderStock($order);
+        } elseif (in_array($previous, $releasedStatuses, true)) {
+            $this->saveStockForOrder($order);
+        }
+        return true;
+    }
+
+    private function releaseOrderStock(Order $order): void
+    {
+        $stocks = $order->stocks()->where('stock_type', 'sale')->orderBy('product_id')->orderBy('id')->lockForUpdate()->get();
+        foreach ($stocks->groupBy('product_id') as $productId => $movements) {
+            $product = Product::withTrashed()->whereKey($productId)->lockForUpdate()->first();
+            if (!$product) {
+                throw ValidationException::withMessages(['stock' => 'A sold product is missing. Review the stock ledger before changing this order.']);
+            }
+            $product->stock += $movements->sum('item_qty');
+            $product->save();
+            foreach ($movements as $movement) {
+                $movement->delete();
+            }
+        }
+    }
+
+    public function deleteOrders(array $ids): void
+    {
+        DB::transaction(function () use ($ids) {
+            foreach ($this->lockedOrders($ids, true) as $order) {
+                if ($order->trashed()) {
+                    continue;
+                }
+                $this->releaseOrderStock($order);
+                $order->delete();
+                $order->logAction('Order soft deleted');
+            }
+        }, 3);
+    }
+
+    public function assignCourier(array $ids, int $courierId): void
+    {
+        Validator::make(['courier_id' => $courierId], ['courier_id' => 'required|integer|exists:couriers,id'])->validate();
+        DB::transaction(function () use ($ids, $courierId) {
+            foreach ($this->lockedOrders($ids) as $order) {
+                $changed = false;
+                if ((int) $order->order_status_id === OrderStatus::PENDING) {
+                    $changed = $this->applyStatus($order, OrderStatus::CONFIRMED);
+                }
+                if ((int) $order->courier_id !== $courierId) {
+                    $order->courier_id = $courierId;
+                    $order->save();
+                    $changed = true;
+                }
+                if ($changed) {
+                    $order->logAction('Courier Assigned');
+                }
+            }
+        }, 3);
+    }
+
+    public function syncPaymentStatuses(array $ids, string $requestedStatus): array
+    {
+        Validator::make(['payment_status' => $requestedStatus], ['payment_status' => 'required|in:paid,unpaid,partial'])->validate();
+        return DB::transaction(function () use ($ids, $requestedStatus) {
+            $updated = 0;
+            $skipped = [];
+            foreach ($this->lockedOrders($ids) as $order) {
+                $supported = $order->calculatePaymentStatus();
+                if ($supported !== $requestedStatus) {
+                    $skipped[] = $order->order_number . ' (' . $supported . ')';
+                    continue;
+                }
+                if ($order->payment_status !== $supported) {
+                    $order->payment_status = $supported;
+                    $order->save();
+                    $order->logAction('Payment Status Updated');
+                }
+                $updated++;
+            }
+            return ['updated' => $updated, 'skipped' => $skipped];
+        }, 3);
+    }
+
+    public function recordPaymentBatch(int $orderId, string $requestKey, array $payments): bool
+    {
+        Validator::make(['request_key' => $requestKey], ['request_key' => 'required|uuid'])->validate();
+        return DB::transaction(function () use ($orderId, $requestKey, $payments) {
+            $order = $this->lockedOrders([$orderId])->first();
+            $previous = OrderLog::where('request_key', $requestKey)->first();
+            if ($previous) {
+                if ((int) $previous->order_id !== $orderId || (int) $previous->user_id !== (int) Auth::id()) {
+                    throw ValidationException::withMessages(['request_key' => 'This payment request belongs to another order or operator.']);
+                }
+                return false;
+            }
+            Validator::make(['payments' => $payments], [
+                'payments' => 'required|array|min:1',
+                'payments.*.id' => 'prohibited',
+                'payments.*.payment_method_id' => 'required|integer|exists:payment_methods,id',
+                'payments.*.amount' => 'required|numeric|decimal:0,2|gte:0.01|max:999999.99',
+                'payments.*.transaction_id' => 'nullable|string|max:191',
+                'payments.*.note' => 'nullable|string|max:1000',
+                'payments.*.overpayment_confirmed' => 'nullable|boolean',
+            ])->validate();
+            $newAmount = collect($payments)->sum(fn ($payment) => (int) round((float) $payment['amount'] * 100));
+            $paidAmount = (int) round((float) $order->transactions()->sum('amount') * 100);
+            $confirmed = collect($payments)->contains(fn ($payment) => (bool) ($payment['overpayment_confirmed'] ?? false));
+            if ($paidAmount + $newAmount > (int) round((float) $order->total * 100) && !$confirmed) {
+                throw ValidationException::withMessages(['payments' => 'Payments exceed the current amount due. Reload and confirm the overpayment before saving.']);
+            }
+            foreach ($payments as $details) {
+                $method = PaymentMethod::findOrFail($details['payment_method_id']);
+                $payment = new OrderTransaction();
+                $payment->order_id = $order->id;
+                $payment->order_number = $order->order_number;
+                $payment->user_id = $order->user_id;
+                $payment->method_id = $method->id;
+                $payment->method_name = $method->name;
+                $payment->transaction_id = $details['transaction_id'] ?? null;
+                $payment->amount = round((float) $details['amount'], 2);
+                $payment->notes = $details['note'] ?? null;
+                $payment->status = 1;
+                $payment->save();
+            }
+            $order->refreshPaymentStatus();
+            $order->logAction('Order Transaction Updated', $requestKey);
+            return true;
+        }, 3);
+    }
+
+    public function deletePayment(int $paymentId): void
+    {
+        $payment = OrderTransaction::withTrashed()->findOrFail($paymentId);
+        DB::transaction(function () use ($paymentId, $payment) {
+            $order = $this->lockedOrders([(int) $payment->order_id])->first();
+            $payment = OrderTransaction::withTrashed()->whereKey($paymentId)->lockForUpdate()->firstOrFail();
+            if ($payment->trashed()) {
+                return;
+            }
+            if (!empty($payment->payment_id)) {
+                throw ValidationException::withMessages(['payment' => 'Gateway payments cannot be removed as manual payments.']);
+            }
+            $payment->delete();
+            $order->refreshPaymentStatus();
+            $order->logAction('Order Payment Deleted');
+        }, 3);
     }
 
     public function posOrderStore($request)
@@ -75,6 +467,7 @@ class OrderService
             $couponDiscountAmount = Session::get('couponDiscountAmount', 0);
 
             $order                  = new Order();
+            $order->representative_id = $this->representativeService->resolveForOrder($request->input('representative_id'));
             $order->user_id         = $user->id;
             $order->discount_amount = $discount;
 
@@ -98,7 +491,7 @@ class OrderService
             $order->tax             = 0;
             $order->order_type      = $user->user_type == 'shop' ? 'wholesale' : 'retail';
             $order->payment_status  = 'unpaid';
-            $order->order_status_id = 1;
+            $order->order_status_id = OrderStatus::PENDING;
             $order->source          = 'pos';
             $order->order_source_id = $this->getOrderSourceId('pos');
             $order->save();
@@ -190,7 +583,7 @@ class OrderService
             $shippingMethod = (int) $paymentMethodId === 2 ? 'bkash' : 'cod';
             $shippingCharge = $this->shippingChargeService
                 ->calculateForItems($cartItems, $shippingMethod)['shipping_charge'];
-            $order_status_id = (int) $paymentMethodId === 2 ? 8 : 1;
+            $order_status_id = (int) $paymentMethodId === 2 ? OrderStatus::HOLD : OrderStatus::PENDING;
 
             $total        = $this->calculateTotalAmount($couponDiscountAmount, $shippingCharge);
             $totalValue   = round($total);
@@ -354,7 +747,7 @@ class OrderService
             $shippingMethod = $paymentMethodId === 2 ? 'bkash' : 'cod';
             $shippingCharge = $this->shippingChargeService
                 ->calculateForItems($cartItems, $shippingMethod)['shipping_charge'];
-            $orderStatusId = $paymentMethodId === 2 ? 8 : 1;
+            $orderStatusId = $paymentMethodId === 2 ? OrderStatus::HOLD : OrderStatus::PENDING;
 
             $totalValue = round($itemTotal + $shippingCharge);
             $adjustAmount = $totalValue - ($itemTotal + $shippingCharge);
@@ -494,7 +887,10 @@ class OrderService
                 session()->flash('type', 'warning');
             }
 
-            $order = Order::findOrFail($id);
+            $order = Order::lockForUpdate()->findOrFail($id);
+            if ($request->exists('representative_id')) {
+                $order->representative_id = $this->representativeService->resolveForOrder($request->input('representative_id'), $order);
+            }
 
             $itemTotal      = $this->sanitizeInput($request->input('itemTotal'));
             $shipping       = $this->resolveEditShipping($order, $request, $cartItems);
@@ -843,15 +1239,15 @@ class OrderService
 
     private function saveStockInfo($order, $cartItems)
     {
-        // Cancelled (5) and Hold (8) orders do not hold stock. bKash orders stay on
+        // Cancelled and Hold orders do not hold stock. bKash orders stay on
         // Hold until the payment succeeds; cancelling returns stock in OrderController.
-        if (in_array((int) $order->order_status_id, [5, 8], true)) {
+        if (in_array((int) $order->order_status_id, [OrderStatus::CANCELLED, OrderStatus::HOLD], true)) {
             return;
         }
 
         foreach ($cartItems as $item) {
 
-            $product = Product::find($item['id']);
+            $product = Product::lockForUpdate()->find($item['id']);
 
             if ($product->isBundle != 1) {
 
@@ -920,7 +1316,7 @@ class OrderService
                                     $giftStock->save();
 
                                     // Decrement product quantity
-                                    $giftProductModel = Product::find($giftProductId);
+                                    $giftProductModel = Product::lockForUpdate()->find($giftProductId);
                                     if ($giftProductModel) {
                                         $giftProductModel->stock += $prevGiftQty; // Revert
                                         $giftProductModel->stock -= $freeItemQty; // Apply
@@ -931,7 +1327,7 @@ class OrderService
                                         $prevGiftQty = $giftStock->item_qty;
                                         $giftStock->delete();
 
-                                        $giftProductModel = Product::find($giftProductId);
+                                        $giftProductModel = Product::lockForUpdate()->find($giftProductId);
                                         if ($giftProductModel) {
                                             $giftProductModel->stock += $prevGiftQty;
                                             $giftProductModel->save();
@@ -977,7 +1373,7 @@ class OrderService
                                 $giftStock->save();
 
                                 // Decrement product quantity
-                                $giftProductModel = ($gift['type'] === 'same_product') ? $product : Product::find($giftProductId);
+                                $giftProductModel = ($gift['type'] === 'same_product') ? $product : Product::lockForUpdate()->find($giftProductId);
                                 if ($giftProductModel) {
                                     $giftProductModel->stock += $prevGiftQty; // Revert
                                     $giftProductModel->stock -= $freeQty;     // Apply
@@ -988,7 +1384,7 @@ class OrderService
                                     $prevGiftQty = $giftStock->item_qty;
                                     $giftStock->delete();
 
-                                    $giftProductModel = ($gift['type'] === 'same_product') ? $product : Product::find($giftProductId);
+                                    $giftProductModel = ($gift['type'] === 'same_product') ? $product : Product::lockForUpdate()->find($giftProductId);
                                     if ($giftProductModel) {
                                         $giftProductModel->stock += $prevGiftQty; // Revert
                                         $giftProductModel->save();
@@ -1047,7 +1443,7 @@ class OrderService
                     $stock->save();
 
                     // Decrement product quantity
-                    $bundleItemProduct         = Product::find($bundleItem->bundle_product_id);
+                    $bundleItemProduct         = Product::lockForUpdate()->find($bundleItem->bundle_product_id);
                     $bundleItemProduct->stock += $previousQty;                              // Revert the previous quantity deduction
                     $bundleItemProduct->stock -= $item['quantity'] * $bundleItem->quantity; // Apply the new quantity deduction
                     $bundleItemProduct->save();

@@ -358,6 +358,9 @@
                             var status_id = $('#order_status_id').val();
                             var method_id = $('#method_id').val();
                             var order_type = $('#order_type').val();
+                            var representative_id = $('#representative_id').val();
+                            var representative_scope = $('#representative_scope').val();
+                            var order_source_id = $('#order_source_id').val();
                             var payment_status = $('#payment_status').val();
                             var table = $('.AjaxDataTable').DataTable();
                             var search_value = table.search();
@@ -370,6 +373,14 @@
                                 params.push('order_status_id=' + encodeURIComponent(status_id));
                             }
                             if (method_id) params.push('method_id=' + encodeURIComponent(method_id));
+                            if (representative_id) params.push('representative_id=' + encodeURIComponent(representative_id));
+                            if (representative_scope) params.push('representative_scope=' + encodeURIComponent(representative_scope));
+                            if ($('#support_user_id').val()) params.push('support_user_id=' + encodeURIComponent($('#support_user_id').val()));
+                            if ($('#support_scope').val()) params.push('support_scope=' + encodeURIComponent($('#support_scope').val()));
+                            if ($('#packager_id').val()) params.push('packager_id=' + encodeURIComponent($('#packager_id').val()));
+                            if ($('#packager_scope').val()) params.push('packager_scope=' + encodeURIComponent($('#packager_scope').val()));
+                            if ($('#urgency').val()) params.push('urgency=' + encodeURIComponent($('#urgency').val()));
+                            if (order_source_id) params.push('order_source_id=' + encodeURIComponent(order_source_id));
                             if (order_type) params.push('order_type=' + encodeURIComponent(order_type));
                             if (payment_status) params.push('payment_status=' + encodeURIComponent(payment_status));
                             if (search_value) params.push('search_value=' + encodeURIComponent(search_value));

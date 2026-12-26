@@ -5,6 +5,7 @@ namespace App\Http\Controllers\backend;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Order;
+use App\Models\OrderStatus;
 use Carbon\Carbon;
 use App\Models\Product;
 
@@ -14,15 +15,15 @@ class DashboardController extends Controller
 
     public function dashboard()
     {
-        $todayOrders = Order::whereNotIn('order_status_id', [5, 6, 8])->whereDate('created_at', Carbon::today())->count();
-        $totalOrders = Order::whereNotIn('order_status_id', [5, 6, 8])->count();
+        $todayOrders = Order::whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED, OrderStatus::HOLD])->whereDate('created_at', Carbon::today())->count();
+        $totalOrders = Order::whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED, OrderStatus::HOLD])->count();
         // $totalOrders = 150000000;
-        $todaySales = Order::whereDate('created_at', Carbon::today())->whereNotIn('order_status_id', [5, 7, 8])->sum('total');
-        $totalSales = Order::whereNotIn('order_status_id', [5, 6, 8])->sum('total');
+        $todaySales = Order::whereDate('created_at', Carbon::today())->whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::COMPLETED, OrderStatus::HOLD])->sum('total');
+        $totalSales = Order::whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED, OrderStatus::HOLD])->sum('total');
 
         // $totalSales =1500000;
-        $pendingOrders = Order::where('order_status_id', 1)->count();
-        $completeOrders = Order::where('order_status_id', 7)->count();
+        $pendingOrders = Order::where('order_status_id', OrderStatus::PENDING)->count();
+        $completeOrders = Order::where('order_status_id', OrderStatus::COMPLETED)->count();
         $recentProducts = Product::latest()
             ->limit(10)
             ->with('pages')
@@ -49,7 +50,7 @@ class DashboardController extends Controller
         // Retrieve monthly sales and orders in one query
         $monthlyData = Order::selectRaw('MONTH(created_at) as month, SUM(total) as total_sales, COUNT(*) as total_orders')
             ->whereYear('created_at', $currentYear)
-            ->whereNotIn('order_status_id', [5, 6, 8])
+            ->whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED, OrderStatus::HOLD])
             ->groupBy('month')
             ->orderBy('month')
             ->get()

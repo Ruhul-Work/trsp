@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use App\Models\Order;
+use App\Models\OrderStatus;
 
 class CoreController extends Controller
 {
@@ -321,6 +322,7 @@ class CoreController extends Controller
             $user->email = $validated['email'];
             $user->user_role = $validated['user_role'];
             $user->user_permission = $permission;
+            $user->extra_permissions = [];
             $user->name = $validated['name'];
             $user->password = Hash::make($validated['password']);
             $user->image = $image_name;
@@ -375,9 +377,9 @@ class CoreController extends Controller
             $user->phone = $validated['phone'];
             $user->email = $validated['email'];
             $user->user_role = $validated['user_role'];
-            if ($user->user_permission != $validated['user_role']) {
-                $user->user_permission = $permission;
-            }
+            $user->user_permission = implode(',', array_unique(array_merge(
+                User::permissionIds($permission), $user->extraPermissionIds()
+            )));
 
             $user->name = $validated['name'];
 
@@ -545,10 +547,14 @@ class CoreController extends Controller
 
     function new_role(Request $request)
     {
-
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['integer', \Illuminate\Validation\Rule::exists('permissions', 'id')->whereNull('deleted_at')],
+        ]);
         $role = new Role();
-        $role->name = $request->name;
-        $role->permissions = implode(",", $request->permissions);
+        $role->name = $validated['name'];
+        $role->permissions = implode(',', $validated['permissions'] ?? []);
 
         $role->save();
 
@@ -557,11 +563,14 @@ class CoreController extends Controller
 
     function update_role(Request $request)
     {
-
-
-        $role = Role::find($request->id);
-        $role->name = $request->name;
-        $role->permissions = implode(",", $request->permissions);
+        $validated = $request->validate([
+            'name' => 'required|string|max:100',
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['integer', \Illuminate\Validation\Rule::exists('permissions', 'id')->whereNull('deleted_at')],
+        ]);
+        $role = Role::findOrFail($request->id);
+        $role->name = $validated['name'];
+        $role->permissions = implode(',', $validated['permissions'] ?? []);
 
         $role->save();
 
@@ -786,10 +795,13 @@ class CoreController extends Controller
 
     public function user_permission_update(Request $request)
     {
-
-
-        $user = User::find($request->id);
-        $user->user_permission = implode(',', $request->permissions);
+        $validated = $request->validate([
+            'permissions' => 'nullable|array',
+            'permissions.*' => ['integer', \Illuminate\Validation\Rule::exists('permissions', 'id')->whereNull('deleted_at')],
+        ]);
+        $user = User::findOrFail($request->id);
+        $user->extra_permissions = array_values(array_unique(array_map('intval', $validated['permissions'] ?? [])));
+        $user->user_permission = implode(',', $user->effectivePermissionIds());
         $user->save();
         return response()->json(['success' => true, 'message' => 'Permission updated Successfully']);
     }
@@ -961,7 +973,7 @@ class CoreController extends Controller
 
        //$orders = Order::whereIn('order_status_id', [4])->limit(50000)->pluck('order_number'); // Customize this query as needed
        
-       $orders = Order::whereIn('order_status_id', [4])
+       $orders = Order::whereIn('order_status_id', [OrderStatus::ON_THE_WAY])
     ->latest()
     ->limit(1500)
     ->pluck('order_number');
@@ -995,23 +1007,23 @@ class CoreController extends Controller
                 $order= Order::where('order_number',$order_number)->first();
                 
                 if($status == 'delivered'){
-                    $order->order_status_id=7;
+                    $order->order_status_id = OrderStatus::COMPLETED;
                     $order->payment_status='paid';
                     $data=$order->save();
                     //dd($data);
                 }
                 else if($status=='partial_delivered'){
-                    $order->order_status_id=6;
+                    $order->order_status_id = OrderStatus::RETURNED;
                     //$order->payment_status='partial';
                     $order->save();
                 }
                 else if($status=='cancelled'){
-                    $order->order_status_id=5;
+                    $order->order_status_id = OrderStatus::CANCELLED;
                     $order->save();
                 }
                 else{
 
-                    $order->order_status_id=4;
+                    $order->order_status_id = OrderStatus::ON_THE_WAY;
                     $order->save();
                 }
 

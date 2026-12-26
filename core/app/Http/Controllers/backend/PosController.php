@@ -9,6 +9,7 @@ use App\Models\Coupon;
 use App\Models\Division;
 use App\Models\PaymentMethod;
 use App\Models\Product;
+use App\Models\Representative;
 use App\Models\User;
 use App\Services\OrderService;
 use App\Services\ShippingChargeService;
@@ -38,9 +39,10 @@ class PosController extends Controller
         $userTypes =Common::getPossibleEnumValues('users', 'user_type');
 
         // Start a new sale with an empty payment list (an edit screen may have loaded another order's payments).
-        Session::forget(['payment_details', 'payment_details_order_id']);
+        Session::forget(['payment_details', 'payment_details_order_id', 'order_payment_context']);
 
         return view('backend.modules.pos.create_order',[
+            'representatives'=>Representative::forSelection()->get(),
             'coupons'=>$coupons,
             'userTypes'=>$userTypes,
             'paymentMethods'=>$paymentMethods,
@@ -184,8 +186,26 @@ class PosController extends Controller
     }
 
 
+    private function validatePaymentDraft(Request $request): void
+    {
+        $request->validate(['order_payment_token' => 'nullable|uuid']);
+        $context = Session::get('order_payment_context');
+        if ($request->filled('order_payment_token')) {
+            if (!$context || ($context['token'] ?? '') !== $request->order_payment_token) {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'payment' => 'This payment draft has expired or belongs to another screen. Reload the order.',
+                ]);
+            }
+        } elseif ($context) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'payment' => 'Another order payment draft is open. Reload this screen before changing the list.',
+            ]);
+        }
+    }
+
     public function paymentMethodStore(Request $request)
     {
+        $this->validatePaymentDraft($request);
         // Shared by POS, order Transactions and purchase pages; their scripts show the first error.
         $request->validate([
             'payment_method_id' => 'required|integer|exists:payment_methods,id',
@@ -235,6 +255,7 @@ class PosController extends Controller
             'amount' => $amount,
             'transaction_id' => $transactionId,
             'note' => $note,
+            'overpayment_confirmed' => $request->boolean('confirm_overpayment'),
         ];
 
         // Retrieve the existing payment details from the session (if any)
@@ -257,6 +278,7 @@ class PosController extends Controller
     }
     public function removePaymentMethod(Request $request)
     {
+        $this->validatePaymentDraft($request);
 
         $request->validate([
             'index' => 'required|integer|min:0',

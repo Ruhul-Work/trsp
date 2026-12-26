@@ -8,6 +8,7 @@ use App\Models\CategorySection;
 use App\Models\HomeBanner1;
 use App\Models\HomeBanner2;
 use App\Models\Offer;
+use App\Models\OrderStatus;
 use App\Models\Product;
 use App\Models\ProductSection;
 use App\Models\Review;
@@ -531,18 +532,18 @@ class HomeController extends Controller
             return response()->json(['success' => false, 'message' => 'দুঃখিত, এই অর্ডার আইডির কোনো তথ্য পাওয়া যায়নি।']);
         }
 
-        $statusId = $order->order_status_id;
+        $statusId = (int) $order->order_status_id;
 
         // 1=Pending, 2=Confirmed, 3=Packaging, 4=On the way, 7=Completed
         $steps = [
             'received'   => true,
-            'packaging'  => in_array($statusId, [3, 4, 7]),
-            'on_the_way' => in_array($statusId, [4, 7]),
-            'completed'  => $statusId == 7,
+            'packaging'  => in_array($statusId, [OrderStatus::PACKAGING, OrderStatus::ON_THE_WAY, OrderStatus::COMPLETED], true),
+            'on_the_way' => in_array($statusId, [OrderStatus::ON_THE_WAY, OrderStatus::COMPLETED], true),
+            'completed'  => $statusId === OrderStatus::COMPLETED,
         ];
 
-        $isCancelled = $statusId == 5;
-        $isReturned  = $statusId == 6;
+        $isCancelled = $statusId === OrderStatus::CANCELLED;
+        $isReturned  = $statusId === OrderStatus::RETURNED;
 
         return response()->json([
             'success'      => true,

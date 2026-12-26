@@ -37,7 +37,7 @@ class SalesReportController extends Controller
     // Subquery to calculate daily aggregates
     $subQuery = DB::table('orders as o')
         ->whereNull('o.deleted_at') // Exclude deleted orders
-        ->whereNotIn('o.order_status_id', [5, 6, 8]) // Exclude specific order statuses, cancel 5,return 6, hold 8
+        ->whereNotIn('o.order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED, OrderStatus::HOLD])
         ->selectRaw('DATE(o.created_at) as date') // Extract date
         ->selectRaw('COUNT(*) as total_orders') // Total orders
         ->selectRaw('SUM(o.payment_status = "paid") as paid_orders') // Total paid orders
@@ -737,8 +737,8 @@ $data[] = 'Paid Amount: ' . ($sales->paid_value ?? 0) . '<br>' .
             DB::raw('SUM(oi.qty) as grand_total_qty'),
             DB::raw('SUM(oi.total) as grand_total_value'),
             DB::raw('COUNT(DISTINCT oi.order_id) as total_slips_count'),
-            DB::raw('COUNT(DISTINCT CASE WHEN o.order_status_id = 2 THEN oi.order_id END) as confirmed_slips_count'),
-            DB::raw('COUNT(DISTINCT CASE WHEN o.order_status_id = 3 THEN oi.order_id END) as packaging_slips_count')
+            DB::raw('COUNT(DISTINCT CASE WHEN o.order_status_id = ' . OrderStatus::CONFIRMED . ' THEN oi.order_id END) as confirmed_slips_count'),
+            DB::raw('COUNT(DISTINCT CASE WHEN o.order_status_id = ' . OrderStatus::PACKAGING . ' THEN oi.order_id END) as packaging_slips_count')
         )->get()->first();
 
         $query->groupBy('p.id', 'p.english_name');
@@ -800,16 +800,19 @@ $data[] = 'Paid Amount: ' . ($sales->paid_value ?? 0) . '<br>' .
         // Get Summary Data
         $data = $query->selectRaw('
             COUNT(*) as total_orders,
-            COUNT(CASE WHEN o.order_status_id = 1 THEN 1 END) as pending_orders,
-            COUNT(CASE WHEN o.order_status_id = 2 THEN 1 END) as confirmed_orders,
-            COUNT(CASE WHEN o.order_status_id = 3 THEN 1 END) as packaging_orders,
-            COUNT(CASE WHEN o.order_status_id = 4 THEN 1 END) as ontheway_orders,
-            COUNT(CASE WHEN o.order_status_id = 8 THEN 1 END) as hold_orders,
-            COUNT(CASE WHEN o.order_status_id = 7 THEN 1 END) as completed_orders,
+            COUNT(CASE WHEN o.order_status_id = ? THEN 1 END) as pending_orders,
+            COUNT(CASE WHEN o.order_status_id = ? THEN 1 END) as confirmed_orders,
+            COUNT(CASE WHEN o.order_status_id = ? THEN 1 END) as packaging_orders,
+            COUNT(CASE WHEN o.order_status_id = ? THEN 1 END) as ontheway_orders,
+            COUNT(CASE WHEN o.order_status_id = ? THEN 1 END) as hold_orders,
+            COUNT(CASE WHEN o.order_status_id = ? THEN 1 END) as completed_orders,
             SUM(o.total) as total_sale,
             SUM(CASE WHEN o.payment_status = "paid" THEN o.total ELSE 0 END) as paid_sale,
             SUM(CASE WHEN o.payment_status = "unpaid" THEN o.total ELSE 0 END) as unpaid_sale
-        ')->first();
+        ', [
+            OrderStatus::PENDING, OrderStatus::CONFIRMED, OrderStatus::PACKAGING,
+            OrderStatus::ON_THE_WAY, OrderStatus::HOLD, OrderStatus::COMPLETED,
+        ])->first();
 
         return response()->json([
             'pending_orders' => $data->pending_orders ?? 0,

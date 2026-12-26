@@ -1,5 +1,14 @@
 # TRSP Module Decisions
 
+## Packaging, urgent, print and stage permissions - 2026-12-26
+
+- Status: confirmed by user after the Claude Code comparison (details in docs/TRSP_MODULE_REQUIREMENTS.md, Order section).
+- Urgent (decision 3): any user the administrator grants the permission to can mark an order urgent and clear it again, whether admin or general staff. Access comes only from the permission system; no role IDs in code.
+- Stage moves (decision 6): Confirmed -> Packaging, Packaging -> On The Way and the other order actions are also controlled by permissions, because call-centre staff handle most orders. Admin and normal users are treated the same; only granted permissions decide.
+- Accepted recommendations for the other points: (1) no separate Packed step, flow is Confirmed -> Packaging -> On The Way; (2) keep packager assignment; (4) record print tracking for single and bulk prints with first print, latest print and count; (5) one bulk-print entry using selected rows or the list filters (status, urgent, pre-order) and print mixed pre-order orders whole; (7) packer weight/salary deferred with reports.
+- Open points were implemented with their defaults: urgent shows as a badge and filter only (no urgent-first sorting), and Completed has its own Mark Completed permission.
+- Implemented by Claude Code on 2026-12-26 (details in docs/TRSP_MODULE_REQUIREMENTS.md). The three new permissions are not granted to anyone automatically; the administrator assigns them.
+
 ## Category/Subcategory corrections implemented
 
 Reuse current taxonomy tables, fields and hierarchy. Validate child ancestry and block referenced deletion/reparent/type changes; keep manual product mappings and historical records intact. Use a localized taxonomy service for transactional image/data operations. Extend the existing Product List for Category/Subcategory book shortcuts while preserving Edition/Subject filters. No route, schema or global helper changes were needed. Reference presentation flags/meta_keywords and uniform taxonomy soft deletion remain later decisions. Both PHP suites and local MySQL checks passed; browser/role/navigation QA remains. See [checkpoint](docs/TRSP_MODULE_REQUIREMENTS.md#taxonomy).

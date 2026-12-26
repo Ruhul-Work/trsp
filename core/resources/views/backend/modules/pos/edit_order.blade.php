@@ -249,6 +249,16 @@
 
 
                                         <div class="row mt-2">
+                                            @include('backend.modules.pos.partials.representative')
+                                            <div class="col-md-6">
+                                                <div class="form-group">
+                                                    <label for="sale_date">Sale Date:</label>
+                                                    <input id="sale_date" type="date" class="form-control"
+                                                           name="sale_date" value="{{ $order->sale_date }}">
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div class="row mt-2">
 
                                             <div class="col-md-12 mb-2">
 
@@ -343,13 +353,6 @@
                                                     <select class="form-control select2" id="upazila_id" name="upazila_id">
                                                         <option value="{{ $order->shipping->upazila_id }}">{{ optional($order->shipping->upazila)->name }}</option>
                                                     </select>
-                                                </div>
-                                            </div>
-                                            <div class="col-md-6">
-                                                <div class="form-group">
-                                                    <label>Sale Date: </label>
-                                                    <input id="sale_date" type="date" class="form-control"
-                                                           name="sale_date" value="{{$order->sale_date}}">
                                                 </div>
                                             </div>
                                             <div class="col-md-6">
@@ -582,6 +585,14 @@
 
 
     <script type="text/javascript">
+            $(document).ready(function() {
+                $('#representative_id').select2({
+                    width: '100%',
+                    allowClear: true,
+                    placeholder: 'Select Representative'
+                });
+            });
+
         $(document).ready(function () {
             $('#coupon_code').change(function () {
                 var couponCode = $(this).val();

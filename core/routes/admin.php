@@ -22,6 +22,7 @@ use App\Http\Controllers\backend\Reports\StockController;
 use App\Http\Controllers\backend\Reports\WalletsReportsController;
 use App\Http\Controllers\backend\ReturnController;
 use App\Http\Controllers\backend\ReviewController;
+use App\Http\Controllers\backend\RepresentativeController;
 use App\Http\Controllers\backend\Setting\CountryCityController;
 use App\Http\Controllers\backend\Setting\HomeBannerController;
 use App\Http\Controllers\backend\Setting\OptionController;
@@ -38,6 +39,18 @@ use App\Http\Controllers\PlaceController;
 use Illuminate\Support\Facades\Route;
 
 Route::prefix('backend')->middleware(['auth', 'admin', 'HasAccess'])->group(function () {
+
+    Route::group(['prefix' => 'representatives'], function () {
+        Route::get('/', [RepresentativeController::class, 'index'])->name('representatives.index');
+        Route::post('/ajax', [RepresentativeController::class, 'ajaxIndex'])->name('representatives.ajax.index');
+        Route::get('/create', [RepresentativeController::class, 'create'])->name('representatives.create');
+        Route::post('/store', [RepresentativeController::class, 'store'])->name('representatives.store');
+        Route::get('/edit/{id}', [RepresentativeController::class, 'edit'])->whereNumber('id')->name('representatives.edit');
+        Route::post('/update/{id}', [RepresentativeController::class, 'update'])->whereNumber('id')->name('representatives.update');
+        Route::get('/delete/{id}', [RepresentativeController::class, 'destroy'])->whereNumber('id')->name('representatives.destroy');
+        Route::get('/all-delete', [RepresentativeController::class, 'destroyAll'])->name('representatives.destroy.all');
+        Route::post('/update-status', [RepresentativeController::class, 'updateStatus'])->name('representatives.updateStatus');
+    });
 
     Route::group(['prefix' => 'tags'], function () {
         Route::get('/', [TagController::class, 'index'])->name('tags.index');
@@ -518,10 +531,14 @@ Route::prefix('backend')->middleware(['auth', 'admin', 'HasAccess'])->group(func
         Route::get('/delete/{id}', [OrderController::class, 'destroy'])->name('orders.destroy');
         Route::get('/all-delete', [OrderController::class, 'destroyAll'])->name('orders.destroy.all');
 
-        Route::get('/update-status', [OrderController::class, 'updateOrderStatus'])->name('orders.updateStatus');
-        Route::get('/payment/status', [OrderController::class, 'updatePaymentStatus'])->name('orders.payment.status');
+        Route::post('/update-status', [OrderController::class, 'updateOrderStatus'])->name('orders.updateStatus');
+        Route::post('/assign-support', [OrderController::class, 'assignSupport'])->name('orders.assignSupport');
+        Route::post('/support-note', [OrderController::class, 'addSupportNote'])->name('orders.supportNote');
+        Route::post('/urgent', [OrderController::class, 'setUrgent'])->name('orders.urgent');
+        Route::post('/assign-packager', [OrderController::class, 'assignPackager'])->name('orders.assignPackager');
+        Route::post('/payment/status', [OrderController::class, 'updatePaymentStatus'])->name('orders.payment.status');
 
-        Route::get('/courier', [OrderController::class, 'orderCourier'])->name('orders.courier');
+        Route::post('/courier', [OrderController::class, 'orderCourier'])->name('orders.courier');
 
         Route::get('/invoice/{id}', [OrderController::class, 'orderInvoice'])->name('orders.invoice');
         Route::get('/bulk-invoice', [OrderController::class, 'bulkInvoice'])->name('orders.bulk_invoice');

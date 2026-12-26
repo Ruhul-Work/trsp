@@ -332,6 +332,13 @@
                 <li class="submenu-open">
                     <h6 class="submenu-hdr">Sale Management</h6>
                     <ul>
+                        @if (can_view(route('representatives.index')))
+                            <li>
+                                <a href="{{ route('representatives.index') }}" class="@if (is_active(Route::currentRouteName(), 'representatives')) active @endif">
+                                    <i data-feather="users"></i><span>Representatives</span>
+                                </a>
+                            </li>
+                        @endif
                         <li class="submenu">
                             <a href="javascript:void(0);"
                                 class="@if (is_active(Route::currentRouteName(), 'orders') || is_active(Route::currentRouteName(), 'spam-orders')) subdrop active @endif">

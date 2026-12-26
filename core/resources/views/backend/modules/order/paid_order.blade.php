@@ -3,6 +3,7 @@
     <title>Paid Orders - {{ get_option('title') }}</title>
 @endsection
 @section('content')
+    @include('backend.modules.order.partials.list-style')
     <div class="page-header">
         <div class="add-item d-flex">
             <div class="page-title">
@@ -94,7 +95,7 @@
 
 
             <div class="table-responsive  product-list">
-                <table class="table   AjaxDataTable"
+                <table class="table AjaxDataTable order-list-table"
                        style="width:100%">
                     <thead>
                     <tr>
@@ -106,8 +107,8 @@
                         </th>
                         <th class="no-sort" >SL No</th>
                         <th class="no-sort" >ShippingDetails</th>
-                        <th class="no-sort" >Email</th>
-                        <th class="no-sort" >OrderNumber</th>
+
+                        <th class="no-sort order-info-column">Order Info</th>
                         <th class="no-sort" style="min-width: 200px;">Order Items</th>
                         <th class="no-sort">Status</th>
 
@@ -186,60 +187,7 @@
                     }
                 });
             });
-            $(document).on("click", '.orderStatusChange', function(e) {
-                e.preventDefault();
-
-                var checkedRows = $('tbody tr .checked-row:checked');
-
-                if (checkedRows.length > 0) {
-                    var href = $(this).attr('href');
-
-                    Swal.fire({
-                        title: "Select Status",
-                        html: `
-                <select class="form-control select2" id="status">
-                    @foreach($orderStatuses as $status)
-                        <option value="{{ $status->id }}">{{ $status->name }}</option>
-                    @endforeach
-                        </select>
-`,
-                        showCancelButton: true,
-                        confirmButtonText: "Update",
-                        showLoaderOnConfirm: true,
-                        preConfirm: async () => {
-                            var selectedStatusId = $("#status").val();
-                            return selectedStatusId;
-                        },
-                        allowOutsideClick: () => !Swal.isLoading()
-                    }).then((result) => {
-                        if (result.isConfirmed) {
-                            var selectedStatusId = result.value;
-
-                            // Collect the IDs of checked rows related to the order
-                            // var selectedOrderIds = [];
-                            // checkedRows.each(function() {
-                            //     selectedOrderIds.push($(this).closest('tr').data('order-id'));
-                            // });
-
-                            var selectedOrderIds = get_checked();
-
-                            $.ajax({
-                                type: "GET",
-                                url: `${href}?status_id=${selectedStatusId}&order_ids=${encodeURIComponent(JSON.stringify(selectedOrderIds))}`,
-                                success: function(response) {
-                                    Swal.fire("Success!", response.message, "success");
-                                    $('.AjaxDataTable').DataTable().ajax.reload();
-                                },
-                                error: function(error) {
-                                    Swal.fire("Error!", 'Error updating: ' + error.statusText, "error");
-                                }
-                            });
-                        }
-                    });
-                } else {
-                    Swal.fire("Warning!", 'No checkbox is checked', "warning");
-                }
-            });
+            @include('backend.modules.order.partials.status-script')
             $(document).on("click", '.paymentStatusChange', function(e) {
                 e.preventDefault();
 
@@ -273,8 +221,12 @@
                             var selectedOrderIds = get_checked();
 
                             $.ajax({
-                                type: "GET",
-                                url: `${href}?payment_status=${selectedStatus}&order_ids=${encodeURIComponent(JSON.stringify(selectedOrderIds))}`,
+                                type: "POST",
+                                url: href,
+                                data: {
+                                    payment_status: selectedStatus,
+                                    order_ids: selectedOrderIds
+                                },
                                 success: function(response) {
                                     // "warning" means some orders were skipped because their payments do not match.
                                     if (response.status === 'warning') {
@@ -285,7 +237,12 @@
                                     $('.AjaxDataTable').DataTable().ajax.reload();
                                 },
                                 error: function(error) {
-                                    Swal.fire("Error!", 'Error updating: ' + error.statusText, "error");
+                                    var response = error.responseJSON || {};
+                                    var message = response.message || 'Unable to update the selected orders.';
+                                    if (response.errors) {
+                                        message = Object.values(response.errors)[0][0];
+                                    }
+                                    Swal.fire("Error!", message, "error");
                                 }
                             });
                         }
@@ -328,14 +285,23 @@
                             var selectedOrderIds = get_checked();
 
                             $.ajax({
-                                type: "GET",
-                                url: `${href}?courier_id=${selectedCourierId}&order_ids=${encodeURIComponent(JSON.stringify(selectedOrderIds))}`,
+                                type: "POST",
+                                url: href,
+                                data: {
+                                    courier_id: selectedCourierId,
+                                    order_ids: selectedOrderIds
+                                },
                                 success: function(response) {
                                     Swal.fire("Success!", response.message, "success");
                                     $('.AjaxDataTable').DataTable().ajax.reload();
                                 },
                                 error: function(error) {
-                                    Swal.fire("Error!", 'Error updating: ' + error.statusText, "error");
+                                    var response = error.responseJSON || {};
+                                    var message = response.message || 'Unable to update the selected orders.';
+                                    if (response.errors) {
+                                        message = Object.values(response.errors)[0][0];
+                                    }
+                                    Swal.fire("Error!", message, "error");
                                 }
                             });
                         }

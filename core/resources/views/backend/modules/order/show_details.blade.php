@@ -68,20 +68,24 @@
                                         {{-- Order Status Color --}}
                                         @php
                                             $statusColors = [
-                                                1 => '#ffc107', // Pending
-                                                2 => '#6c757d', // Confirmed
-                                                3 => '#17a2b8', // Packing
-                                                4 => '#17a2b8', // On the way
-                                                5 => '#dc3545', // Cancelled
-                                                6 => '#343a40', // Return
-                                                7 => '#28a745', // Completed
-                                                8 => '#f8d7da', // Hold
+                                                \App\Models\OrderStatus::PENDING => '#ffc107', // Pending
+                                                \App\Models\OrderStatus::CONFIRMED => '#6c757d', // Confirmed
+                                                \App\Models\OrderStatus::PACKAGING => '#17a2b8', // Packing
+                                                \App\Models\OrderStatus::ON_THE_WAY => '#17a2b8', // On the way
+                                                \App\Models\OrderStatus::CANCELLED => '#dc3545', // Cancelled
+                                                \App\Models\OrderStatus::RETURNED => '#343a40', // Return
+                                                \App\Models\OrderStatus::COMPLETED => '#28a745', // Completed
+                                                \App\Models\OrderStatus::HOLD => '#f8d7da', // Hold
                                             ];
+                                            $statusColors[\App\Models\OrderStatus::CALL_NOT_PICKED] = '#6c757d';
                                             $sColor = $statusColors[$order->order_status_id] ?? '#555';
                                         @endphp
                                         <span style="color: {{ $sColor }};">{{ $order->status->name ?? 'No Status' }}</span> <br>
                                         
                                         <span>{{ $order->courier->name ?? "Null" }}</span>
+                                        @if($order->representative)
+                                            <br><span>Representative: {{ $order->representative->name }} ({{ $order->representative->phone }})</span>
+                                        @endif
                                     </div>
                                 </div>
                                 
@@ -211,12 +215,41 @@
                             </div>
 
                     </form>
+                    @include('backend.modules.order.partials.support')
                 </div>
             </div>
 
         </div>
     </div>
 
+@endsection
+
+@section('script')
+    <script>
+        $(document).ready(function () {
+            $('#support-assignee').select2({ width: '100%' });
+            $('#packager-assignee').select2({ width: '100%' });
+            @include('backend.modules.order.partials.status-script')
+            $('.order-support-form').on('submit', function (event) {
+                event.preventDefault();
+                var form = $(this);
+                var button = form.find('button[type="submit"]');
+                button.prop('disabled', true);
+                $.ajax({
+                    url: form.attr('action'),
+                    type: 'POST',
+                    data: form.serialize(),
+                    success: function () { window.location.reload(); },
+                    error: function (error) {
+                        var response = error.responseJSON || {};
+                        var message = response.errors ? Object.values(response.errors)[0][0] : response.message;
+                        Swal.fire('Unable to save', message || 'Please try again.', 'error');
+                        button.prop('disabled', false);
+                    }
+                });
+            });
+        });
+    </script>
 @endsection
 
 

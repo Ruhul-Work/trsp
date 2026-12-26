@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\City;
 use App\Models\Order;
+use App\Models\OrderStatus;
 use App\Models\OrderItem;
 use App\Models\OrderShipping;
 use App\Models\OrderSource;
@@ -40,7 +41,7 @@ class SpamOrderService
 
         $rules = [];
         $activeOrders = Order::query()
-            ->whereNotIn('order_status_id', [5, 6])
+            ->whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED])
             ->where('created_at', '>=', now()->subDay())
             ->whereHas('shipping', fn ($query) => $query->whereIn('phone', $phoneVariants));
 
@@ -72,7 +73,7 @@ class SpamOrderService
         }
 
         $cancelledOrReturnedCount = Order::query()
-            ->whereIn('order_status_id', [5, 6])
+            ->whereIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED])
             ->where('created_at', '>=', now()->subDays(90))
             ->whereHas('shipping', fn ($query) => $query->whereIn('phone', $phoneVariants))
             ->count();
@@ -89,7 +90,7 @@ class SpamOrderService
         if ($address !== '') {
             $addressPhoneCount = OrderShipping::query()
                 ->where('created_at', '>=', now()->subDay())
-                ->whereHas('order', fn ($query) => $query->whereNotIn('order_status_id', [5, 6]))
+                ->whereHas('order', fn ($query) => $query->whereNotIn('order_status_id', [OrderStatus::CANCELLED, OrderStatus::RETURNED]))
                 ->whereRaw('LOWER(TRIM(address)) = ?', [$address])
                 ->distinct()
                 ->count('phone');
@@ -231,7 +232,7 @@ class SpamOrderService
             $order->tax = $spamOrder->tax;
             $order->order_type = $spamOrder->order_type ?: 'retail';
             $order->payment_status = $spamOrder->payment_status ?: 'unpaid';
-            $order->order_status_id = 1;
+            $order->order_status_id = OrderStatus::PENDING;
             $order->source = $spamOrder->orderSource?->slug ?: 'website';
             $order->order_source_id = $spamOrder->order_source_id;
             $order->customer_note = $spamOrder->customer_note;

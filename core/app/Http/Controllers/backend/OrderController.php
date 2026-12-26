@@ -8,18 +8,20 @@ use App\Models\Coupon;
 use App\Models\Courier;
 use App\Models\Division;
 use App\Models\Order;
+use App\Models\OrderLog;
 use App\Models\OrderSource;
 use App\Models\OrderStatus;
 use App\Models\OrderTransaction;
 use App\Models\PaymentMethod;
 use App\Models\Product;
-use App\Models\Stock;
+use App\Models\Representative;
 use App\Models\User;
 use App\Services\OrderService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Session;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class OrderController extends Controller
 {
@@ -33,12 +35,23 @@ class OrderController extends Controller
 
     public function index()
     {
+        $this->validateRepresentativeFilters(request());
         $orderStatuses  = OrderStatus::where('status', 1)->get();
         $orderSources   = OrderSource::where('status', 1)->orderBy('sort_order')->get();
         $couriers       = Courier::where('status', 1)->get();
         $paymentMethods = PaymentMethod::where('status', 1)->get();
 
         return view('backend.modules.order.index', [
+            'representatives' => Representative::select('id', 'name', 'phone')->orderBy('name')->get(),
+            'selectedRepresentativeId' => request()->input('representative_id', ''),
+            'representativeScope' => request()->input('representative_scope', ''),
+            'supportUsers' => $this->orderService->eligibleSupportUsers(),
+            'selectedSupportUserId' => request()->input('support_user_id', ''),
+            'supportScope' => request()->input('support_scope', ''),
+            'packagers' => $this->orderService->eligiblePackagers(),
+            'selectedPackagerId' => request()->input('packager_id', ''),
+            'packagerScope' => request()->input('packager_scope', ''),
+            'urgency' => request()->input('urgency', ''),
             'orderStatuses'  => $orderStatuses,
             'orderSources'   => $orderSources,
             'paymentMethods' => $paymentMethods,
@@ -48,6 +61,7 @@ class OrderController extends Controller
 
     public function ajaxIndex(Request $request)
     {
+        $this->validateRepresentativeFilters($request);
         $columns    = ["id"];
         $draw       = intval($request->draw);
         $row        = intval($request->start);
@@ -59,12 +73,16 @@ class OrderController extends Controller
         $columnSortOrder = $request->order[0]['dir'];
         $searchValue     = $request->search['value'];
         $query           = Order::query();
+        $query->forRepresentative($request->representative_id, $request->representative_scope);
+        $query->forSupport($request->support_user_id, $request->support_scope);
+        $query->forPackager($request->packager_id, $request->packager_scope);
+        $query->urgency($request->urgency);
 
 // Apply filter by order status ID if provided
-        if ($request->has('order_status_id') && ! empty($request->order_status_id)) {
+        if ($request->filled('order_status_id')) {
             $statusIds = $request->order_status_id;
             if (is_array($statusIds)) {
-                $statusIds = array_filter($statusIds); // Remove empty values
+                $statusIds = array_filter($statusIds, fn ($id) => $id !== '' && $id !== null);
                 if (! empty($statusIds)) {
                     $query->where(function ($q) use ($statusIds) {
                         $preOrderIncluded = in_array('pre_order', $statusIds);
@@ -148,7 +166,7 @@ class OrderController extends Controller
         if ($rowperpage != -1) {
             $query->skip($row)->take($rowperpage);
         }
-        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product'])
+        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter'])
             ->orderBy($columnName, $columnSortOrder)
             ->get();
 
@@ -185,18 +203,17 @@ class OrderController extends Controller
             }
             $itemsInfo .= '</div>';
 
-            $data[] = $order->shipping->email ?? 'N/A';
 
             $data[] = '
                             <div class="card-body d-flex flex-wrap gap-2">
                                 <div class="order-info">
                                     ' . $preOrderBadge . '
                                     <strong> ' . $order->order_number . '</strong><br>
-                                    ' . $order->source . '<br>
+                                    ' . $order->source . '<br>' . ($order->representative ? '<strong>Representative:</strong> ' . e($order->representative->name) . '<br>' : '') . $this->orderWorkInfo($order) . '
                                  ' . date("Y-m-d h:i:s A", strtotime($order->created_at)) . '
                                 </div>
                                 <div class="order-status">
-                                    <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+                                    <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
                                 </div>
                             </div>';
 
@@ -205,7 +222,7 @@ class OrderController extends Controller
             $data[] = $order->customer_note;
 
             //     $data[] = '<div class="card-body d-flex flex-wrap gap-2 ">
-            //       <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+            //       <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
             //   </div>';
 
             $data[] = '<strong>Total:</strong> ' . formatPrice($order->total) . '<br>' .
@@ -301,26 +318,33 @@ class OrderController extends Controller
 
     public function orderInvoice($id)
     {
-        $order = Order::find($id);
+        $order = Order::findOrFail($id);
 
         // Render the view to a variable
         $htmlContent = view('backend.modules.order.invoice_new', compact('order'))->render();
+        // Count the print only after the invoice rendered successfully.
+        $this->orderService->recordPrints([$order->id]);
 
         return response()->json(['htmlContent' => $htmlContent]);
     }
 
     public function bulkInvoice(Request $request)
     {
+        $this->validateRepresentativeFilters($request);
         ini_set('memory_limit', '1024M');     // Increase memory limit for large rendering
         ini_set('max_execution_time', '600'); // Increase execution time
 
-        $query = Order::query()->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product']);
+        $query = Order::query()->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter']);
 
         if ($request->has('order_ids') && ! empty($request->order_ids)) {
-            $ids = json_decode(base64_decode($request->order_ids));
-            $query->whereIn('id', $ids);
+            $query->whereIn('id', $this->decodeOrderIds((string) $request->order_ids));
         } else {
-            if ($request->has('order_status_id') && ! empty($request->order_status_id)) {
+            $query->forRepresentative($request->representative_id, $request->representative_scope);
+            $query->forSupport($request->support_user_id, $request->support_scope);
+            $query->forPackager($request->packager_id, $request->packager_scope);
+            $query->urgency($request->urgency);
+            $query->fromSource($request->input('order_source_id'));
+            if ($request->filled('order_status_id')) {
                 $status_ids = explode(',', $request->order_status_id);
                 $query->where(function ($q) use ($status_ids) {
                     $preOrderIncluded = in_array('pre_order', $status_ids);
@@ -396,18 +420,27 @@ class OrderController extends Controller
 
         $orders = $query->orderBy('id', 'desc')->get();
 
+        // Counted when the bulk invoice is generated for printing.
+        $this->orderService->recordPrints($orders->pluck('id')->all());
+
         return view('backend.modules.order.bulk_invoice', compact('orders'));
     }
 
     public function show($id)
     {
 
-        $order = Order::findOrFail($id);
+        $order = Order::with(['representative', 'supportUser', 'packager', 'firstPrinter', 'lastPrinter'])->findOrFail($id);
 
 //        dd($product);
 //        $order->logAction('show order details order ');
 
-        return view('backend.modules.order.show_details', ['order' => $order]);
+        return view('backend.modules.order.show_details', [
+            'order' => $order,
+            'supportUsers' => $this->orderService->eligibleSupportUsers(),
+            'packagers' => $this->orderService->eligiblePackagers(),
+            'orderStatuses' => OrderStatus::where('status', 1)->get(),
+            'supportHistory' => $order->logs()->with('user')->latest('id')->paginate(25),
+        ]);
     }
 
 //     public function edit($id)
@@ -467,6 +500,7 @@ class OrderController extends Controller
 
     public function edit($id)
     {
+        Session::forget('order_payment_context');
 
         $currentTimestamp = Carbon::now()->format('Y-m-d');
         $coupons          = Coupon::where('end_date', '>', $currentTimestamp)->get();
@@ -561,6 +595,7 @@ class OrderController extends Controller
         return view('backend.modules.pos.edit_order',
             [
                 'order'          => $order,
+                'representatives' => Representative::forSelection($order->representative_id)->get(),
                 'cart'           => $cart,
                 'paymentMethods' => $paymentMethods,
                 'coupons'        => $coupons,
@@ -574,49 +609,15 @@ class OrderController extends Controller
 
     public function destroyAll(Request $request)
     {
-        $token = base64_decode($request->get('token'));
-        $ids   = json_decode($token);
-
-        foreach ($ids as $id) {
-            if ($order = Order::find($id)) {
-                //  status 5 cancelled
-                if ($order->order_status_id != 5) {
-                    $this->adjustStockForCancelledOrder($order);
-                }
-                $order->delete();
-            }
-        }
-
-        return response()->json(['success' => 'Orders deleted successfully'], 200);
+        $request->validate(['token' => 'required|string']);
+        $this->orderService->deleteOrders($this->decodeOrderIds($request->token));
+        return response()->json(['success' => true, 'message' => 'Orders deleted successfully']);
     }
-
     public function destroy($id)
     {
-        try {
-            $order = Order::findOrFail($id);
-
-            // Adjust stock for the canceled order
-
-            //  status 5 cancelled
-            if ($order->order_status_id != 5) {
-                $this->adjustStockForCancelledOrder($order);
-            }
-
-            // Soft delete the order
-            if ($order->delete()) {
-                $order->logAction('Order soft deleted');
-            }
-
-            return response()->json(['success' => 'Order deleted successfully'], 200);
-        } catch (\Exception $e) {
-            // Handle exceptions
-            return response()->json([
-                'error'   => 'An error occurred while deleting the order',
-                'message' => $e->getMessage(),
-            ], 500);
-        }
+        $this->orderService->deleteOrders([$id]);
+        return response()->json(['success' => true, 'message' => 'Order deleted successfully']);
     }
-
 //     public function destroy($id)
 //     {
 //         $order= Order::findOrFail($id);
@@ -633,238 +634,169 @@ class OrderController extends Controller
 
     public function updateOrderStatus(Request $request)
     {
-        try {
-            $token = base64_decode($request->get("order_ids"));
-            $ids   = json_decode($token);
-
-            foreach ($ids as $id) {
-                $order = Order::find($id);
-                if ($order) {
-                    DB::transaction(function () use ($order, $request) {
-                        $previousStatusId       = (int) $order->order_status_id;
-                        $newStatusId            = (int) $request->status_id;
-                        $order->order_status_id = $newStatusId;
-                        if ($newStatusId == 2) {
-                            $order->confirm_at = now();
-                        }
-
-                        $order->save();
-                        $order->logAction('Order Status Updated');
-
-                        // If the order status is cancelled (status ID 5)
-                        if ($newStatusId == 5) {
-                            $this->adjustStockForCancelledOrder($order);
-                        }
-
-                        // Cancelled (5) and Hold (8) orders hold no stock. Moving one back to an
-                        // active status reduces stock again from its saved order items.
-                        if (in_array($previousStatusId, [5, 8], true) && ! in_array($newStatusId, [5, 8], true)) {
-                            $this->orderService->saveStockForOrder($order);
-                        }
-                    });
-                }
-            }
-
-            // If the loop completes without errors, return a success response
-            return response()->json(['status' => 'success', 'message' => ' Status Successfully Updated']);
-        } catch (\Exception $e) {
-            // If an exception occurs, return an error response
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
-        }
+        $request->validate([
+            'status_id' => ['required', 'integer', \Illuminate\Validation\Rule::in(array_keys(OrderStatus::LABELS))],
+            'status_scheme' => ['required', \Illuminate\Validation\Rule::in([OrderStatus::SCHEME])],
+            'order_ids' => ['required', 'string'],
+            'reason' => 'nullable|string|max:2000',
+            'estimate_days' => 'nullable|integer|min:1|max:10',
+        ]);
+        $this->orderService->updateAdminStatuses(
+            $this->decodeOrderIds($request->order_ids), (int) $request->status_id,
+            $request->input('reason'), $request->filled('estimate_days') ? (int) $request->estimate_days : null
+        );
+        return response()->json(['status' => 'success', 'message' => 'Status successfully updated']);
     }
 
-    // Private method to adjust stock when order is cancelled
-    private function adjustStockForCancelledOrder(Order $order)
+    public function assignSupport(Request $request)
     {
-        DB::transaction(function () use ($order) {
-            foreach ($order->stocks as $stock) {
-                // Retrieve the stock entry for the product and order
-                $stockEntry = Stock::find($stock->id);
-                if ($stockEntry) {
-                    // Find the related product
-                    $product = Product::find($stockEntry->product_id);
-                    if ($product) {
-                        // Increment the product stock quantity
-                        $product->stock += $stockEntry->item_qty;
-                        $product->save();
-                    }
+        $request->validate([
+            'order_ids' => 'required|string',
+            'support_user_id' => 'nullable|integer|min:1',
+        ]);
+        $this->orderService->assignSupport(
+            $this->decodeOrderIds($request->order_ids),
+            $request->filled('support_user_id') ? (int) $request->support_user_id : null
+        );
 
-                    // Delete the stock entry
-                    $stockEntry->delete();
-                }
-            }
-        });
+        return response()->json(['message' => 'Support assignment updated.']);
     }
 
+    public function addSupportNote(Request $request)
+    {
+        $request->validate(['order_id' => 'required|integer|min:1', 'note' => 'required|string|max:2000']);
+        $this->orderService->addSupportNote((int) $request->order_id, $request->note);
+
+        return response()->json(['message' => 'Internal note added.']);
+    }
+
+    public function setUrgent(Request $request)
+    {
+        $request->validate([
+            'order_ids' => 'required|string',
+            'is_urgent' => 'required|boolean',
+        ]);
+        $urgent = $request->boolean('is_urgent');
+        $this->orderService->setUrgent($this->decodeOrderIds($request->order_ids), $urgent);
+
+        return response()->json(['message' => $urgent ? 'Orders marked urgent.' : 'Urgent flag cleared.']);
+    }
+
+    public function assignPackager(Request $request)
+    {
+        $request->validate([
+            'order_ids' => 'required|string',
+            'packager_id' => 'nullable|integer|min:1',
+        ]);
+        $this->orderService->assignPackager(
+            $this->decodeOrderIds($request->order_ids),
+            $request->filled('packager_id') ? (int) $request->packager_id : null
+        );
+
+        return response()->json(['message' => 'Packager assignment updated.']);
+    }
+
+    private function validateRepresentativeFilters(Request $request): void
+    {
+        $request->validate([
+            'representative_id' => 'nullable|integer|min:1',
+            'representative_scope' => 'nullable|in:assigned,unassigned',
+            'support_user_id' => 'nullable|integer|min:1',
+            'support_scope' => 'nullable|in:assigned,unassigned',
+            'packager_id' => 'nullable|integer|min:1',
+            'packager_scope' => 'nullable|in:assigned,unassigned',
+            'urgency' => 'nullable|in:urgent,regular',
+        ]);
+    }
+
+    /**
+     * Work-tracking lines shown in the Order Info cell of every order list:
+     * urgent badge, support owner, packager and print history.
+     */
+    private function orderWorkInfo(Order $order): string
+    {
+        $html = $order->is_urgent ? '<span class="badge bg-danger mb-1">Urgent</span><br>' : '';
+        $html .= '<strong>Support:</strong> ' . e($order->supportUser?->name ?? 'Unassigned') . '<br>';
+        if ($order->packager) {
+            $html .= '<strong>Packager:</strong> ' . e($order->packager->name) . '<br>';
+        }
+        if ((int) $order->print_count > 0) {
+            $html .= '<strong>Printed:</strong> ' . (int) $order->print_count . 'x, last '
+                . e(date('Y-m-d h:i A', strtotime($order->last_printed_at)))
+                . ($order->lastPrinter ? ' by ' . e($order->lastPrinter->name) : '') . '<br>';
+        } else {
+            $html .= '<span class="text-muted">Not printed</span><br>';
+        }
+
+        return $html;
+    }
+
+    private function decodeOrderIds(string $encoded): array
+    {
+        $ids = json_decode(base64_decode($encoded, true) ?: '', true);
+        if (!is_array($ids) || $ids === [] || array_filter($ids, fn ($id) => (!is_int($id) && !is_string($id)) || !ctype_digit((string) $id) || (int) $id < 1)) {
+            throw ValidationException::withMessages(['order_ids' => 'Select valid orders and reload the list if it has changed.']);
+        }
+        return array_values(array_unique(array_map('intval', $ids)));
+    }
     public function updatePaymentStatus(Request $request)
     {
         $request->validate([
             'payment_status' => 'required|in:paid,unpaid,partial',
+            'order_ids' => 'required|string',
         ]);
-
-        try {
-            $token = base64_decode($request->get("order_ids"));
-
-            $ids = json_decode($token);
-
-            $updatedCount   = 0;
-            $skippedOrders  = [];
-
-            foreach ($ids as $id) {
-                $order = Order::find($id);
-
-                if (! $order) {
-                    continue;
-                }
-
-                // The status must match the recorded payments; payments are added on the Transactions page.
-                $supportedStatus = $order->calculatePaymentStatus();
-
-                if ($supportedStatus !== $request->payment_status) {
-                    $skippedOrders[] = $order->order_number . ' (' . $supportedStatus . ')';
-                    continue;
-                }
-
-                $order->payment_status = $supportedStatus;
-                $order->save();
-                $order->logAction('Payment Status Updated');
-                $updatedCount++;
-            }
-
-            if (count($skippedOrders) > 0) {
-                return response()->json([
-                    'status'  => 'warning',
-                    'message' => 'Updated ' . $updatedCount . ' order(s). Not changed, because their payments do not match "'
-                        . $request->payment_status . '": ' . implode(', ', $skippedOrders)
-                        . '. Add or remove the payment on the order\'s Transactions page; the status then updates itself.',
-                ]);
-            }
-
-            return response()->json(['status' => 'success', 'message' => 'Payment Status Successfully Updated']);
-        } catch (\Exception $e) {
-            // If an exception occurs, return an error response
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        $result = $this->orderService->syncPaymentStatuses(
+            $this->decodeOrderIds($request->order_ids), $request->payment_status
+        );
+        if ($result['skipped'] !== []) {
+            return response()->json([
+                'status' => 'warning',
+                'message' => 'Updated ' . $result['updated'] . ' order(s). Payments do not support the selected status for: '
+                    . implode(', ', $result['skipped']) . '. Add or remove payments on the Transactions page.',
+            ]);
         }
+        return response()->json(['status' => 'success', 'message' => 'Payment status successfully updated']);
     }
-
     public function orderCourier(Request $request)
     {
-        try {
-            $token = base64_decode($request->get("order_ids"));
-            $ids   = json_decode($token);
-
-            $courier = Courier::find($request->courier_id);
-            if (! $courier) {
-                return response()->json(['status' => 'error', 'message' => 'Courier not found'], 404);
-            }
-
-            foreach ($ids as $id) {
-                $order = Order::find($id);
-                if ($order) {
-                    // Update order status to 2 only if current status is 1
-                    if ($order->order_status_id === 1) {
-                        $order->order_status_id = 2;
-                    }
-
-                    // Assign the courier to the order
-                    $order->courier()->associate($courier);
-                    $order->save();
-
-                    // Log the action
-                    $order->logAction('Courier Assigned');
-                }
-            }
-
-            return response()->json(['status' => 'success', 'message' => 'Courier Successfully Updated']);
-        } catch (\Exception $e) {
-            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
-        }
+        $request->validate([
+            'courier_id' => 'required|integer|exists:couriers,id',
+            'order_ids' => 'required|string',
+        ]);
+        $this->orderService->assignCourier($this->decodeOrderIds($request->order_ids), (int) $request->courier_id);
+        return response()->json(['status' => 'success', 'message' => 'Courier successfully updated']);
     }
-
     public function transactionsShow($id)
     {
-
-        $order          = Order::findOrFail($id);
+        $order = Order::with(['transactions.paymentMethod', 'transactions.user', 'shipping'])->findOrFail($id);
         $paymentMethods = PaymentMethod::all();
-
-        // This page only adds new payments; drop any list left by the POS create or edit screen
-        // so saved payments loaded there are not stored again here.
-        Session::forget(['payment_details', 'payment_details_order_id']);
-
-        return view('backend.modules.order.transaction_show', ['order' => $order, 'paymentMethods' => $paymentMethods]);
+        Session::forget(['payment_details', 'payment_details_order_id', 'order_payment_context']);
+        $paymentToken = (string) Str::uuid();
+        Session::put('order_payment_context', ['order_id' => $order->id, 'token' => $paymentToken]);
+        return view('backend.modules.order.transaction_show', compact('order', 'paymentMethods', 'paymentToken'));
     }
-
     public function transactionsStore(Request $request)
     {
-        $order = order::find($request->id);
-
-        // Retrieve the payment details from the session
-        $existingPaymentDetails = [];
-        if (Session::has('payment_details')) {
-            $existingPaymentDetails = Session::get('payment_details');
+        $request->validate(['payment_token' => 'required|uuid']);
+        $orderId = (int) $request->route('id');
+        $context = Session::get('order_payment_context', []);
+        $alreadySaved = OrderLog::where('request_key', $request->payment_token)->exists();
+        if (!$alreadySaved && ((int) ($context['order_id'] ?? 0) !== $orderId || ($context['token'] ?? '') !== $request->payment_token)) {
+            throw ValidationException::withMessages(['payment_token' => 'The payment list belongs to another screen or has expired. Reload this order.']);
         }
-
-        foreach ($existingPaymentDetails as $paymentDetails) {
-            // Entries with an id were loaded from saved payments by the POS edit screen.
-            if (! empty($paymentDetails['id'])) {
-                continue;
-            }
-
-            // Access the individual payment details
-            $paymentMethodId   = $paymentDetails['payment_method_id'];
-            $paymentMethodName = $paymentDetails['methodName'];
-            $amount            = $paymentDetails['amount'];
-            $transactionId     = $paymentDetails['transaction_id'];
-            $note              = $paymentDetails['note'];
-
-            // Create a new instance of OrderTransaction
-            $payment                 = new OrderTransaction();
-            $payment->order_id       = $order->id;
-            $payment->order_number   = $order->order_number;
-            $payment->user_id        = $order->user_id;
-            $payment->method_id      = $paymentMethodId;
-            $payment->method_name    = $paymentMethodName;
-            $payment->transaction_id = $transactionId;
-            $payment->amount         = $amount;
-            $payment->notes          = $note;
-            $payment->status         = 1;
-            $payment->save();
+        $created = $this->orderService->recordPaymentBatch(
+            $orderId, $request->payment_token, Session::get('payment_details', [])
+        );
+        if (($context['token'] ?? '') === $request->payment_token) {
+            Session::forget(['payment_details', 'payment_details_order_id', 'order_payment_context']);
         }
-
-        $order->refreshPaymentStatus();
-        $order->logAction('Order Transaction Updated');
-        // Clear the payment_details from the session
-        Session::forget(['payment_details', 'payment_details_order_id']);
-
-        return response()->json(['message' => 'Payment saved successfully']);
+        return response()->json(['message' => $created ? 'Payment saved successfully' : 'This payment batch was already saved']);
     }
-
     public function transactionsDestroy($id)
     {
-        $id = decrypt($id);
-
-        $payment = OrderTransaction::find($id);
-
-        if (! $payment) {
-            return response()->json(['error' => 'Order Previous Payment Not Found.'], 404);
-        }
-
-        // Delete the payment and recalculate the order's payment status together,
-        // so the order list never shows a status that no longer matches its payments.
-        DB::transaction(function () use ($payment) {
-            $payment->delete();
-
-            $order = Order::find($payment->order_id);
-
-            if ($order) {
-                $order->refreshPaymentStatus();
-                $order->logAction('Order Payment Deleted');
-            }
-        });
-
-        return response()->json(['message' => 'Order Previous Payment Deleted Successfully.']);
+        $this->orderService->deletePayment((int) decrypt($id));
+        return response()->json(['message' => 'Order previous payment deleted successfully']);
     }
-
     public function orderShippingEdit($id)
     {
         $order = Order::find($id);
@@ -921,7 +853,7 @@ class OrderController extends Controller
         $totalRecords = $totalDRecords = 0;
         $allData      = [];
 
-        $query = Order::where('order_status_id', 1);
+        $query = Order::where('order_status_id', OrderStatus::PENDING);
 
 // Apply filter by method ID if provided
         if ($request->has('method_id') && ! empty($request->method_id)) {
@@ -978,8 +910,8 @@ class OrderController extends Controller
             $query->skip($row)->take($rowperpage);
         }
 
-        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product'])
-            ->where('order_status_id', 1)
+        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter'])
+            ->where('order_status_id', OrderStatus::PENDING)
             ->orderBy($columnName, $columnSortOrder)
             ->get();
 
@@ -1015,18 +947,18 @@ class OrderController extends Controller
             $itemsInfo .= '</div>';
 
             // $data[] = '<div class="card-body d-flex flex-wrap gap-2 orderStatusChange">' . $orderStatusBadge . '</div>';
-            $data[] = $order->shipping->email ?? 'N/A';
+
 
             $data[] = '
                             <div class="card-body d-flex flex-wrap gap-2">
                                 <div class="order-info">
                                     ' . $preOrderBadge . '
                                     <strong> ' . $order->order_number . '</strong><br>
-                                 ' . $order->source . '<br>
+                                 ' . $order->source . '<br>' . ($order->representative ? '<strong>Representative:</strong> ' . e($order->representative->name) . '<br>' : '') . $this->orderWorkInfo($order) . '
                                  ' . date("Y-m-d h:i:s A", strtotime($order->created_at)) . '
                                 </div>
                                 <div class="order-status">
-                                    <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+                                    <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
                                 </div>
                             </div>';
 
@@ -1144,7 +1076,7 @@ class OrderController extends Controller
         $allData      = [];
 
         // Build the query for the orders
-        $query = Order::query()->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product'])
+        $query = Order::query()->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter'])
             ->where('payment_status', 'paid');
 
         // Apply date range filter if provided and search is empty
@@ -1214,7 +1146,6 @@ class OrderController extends Controller
                 '<strong>Email:</strong> ' . ($order->shipping->email ?? 'NULL') . '<br>' .
                 '<strong>Address:</strong> ' . ($order->shipping->address ?? 'NULL');
 
-            $data[] = $order->shipping->email ?? 'N/A';
 
             $preOrderBadge = '';
             if ($order->order_type == 'pre_order') {
@@ -1233,7 +1164,7 @@ class OrderController extends Controller
                     <div class="order-info">
                         ' . $preOrderBadge . '
                         <strong> ' . $order->order_number . '</strong><br>
-                        ' . $order->source . '<br>
+                        ' . $order->source . '<br>' . ($order->representative ? '<strong>Representative:</strong> ' . e($order->representative->name) . '<br>' : '') . $this->orderWorkInfo($order) . '
                         ' . date("Y-m-d h:i:s A", strtotime($order->created_at)) . '
                     </div>
                 </div>';
@@ -1243,7 +1174,7 @@ class OrderController extends Controller
             $orderStatusBadge = generateOrderStatusBadge($order->order_status_id);
 
             $data[] = '<div class="card-body d-flex flex-wrap gap-2 ">
-                <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+                <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
             </div>';
 
             // $data[] = '<div class="card-body d-flex flex-wrap gap-2 orderStatusChange">' . $orderStatusBadge . '</div>';
@@ -1403,7 +1334,7 @@ class OrderController extends Controller
             $query->skip($row)->take($rowperpage);
         }
 
-        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product'])
+        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter'])
             ->orderBy($columnName, $columnSortOrder)
             ->get();
 
@@ -1423,7 +1354,7 @@ class OrderController extends Controller
                 '<strong>Alternate Phone:</strong> ' . ($order->shipping->alternate_phone ?? 'NULL') . '<br>' .
                 '<strong>Email:</strong> ' . ($order->shipping->email ?? 'NULL') . '<br>' .
                 '<strong>Address:</strong> ' . ($order->shipping->address ?? 'NULL');
-            $data[]        = $order->shipping->email ?? 'N/A';
+
             $preOrderBadge = '';
             if ($order->order_type == 'pre_order') {
                 $preOrderBadge = '<span class="badge bg-primary mb-1">Pre-Order</span><br>';
@@ -1441,7 +1372,7 @@ class OrderController extends Controller
                     <div class="order-info">
                         ' . $preOrderBadge . '
                         <strong> ' . $order->order_number . '</strong><br>
-                        ' . $order->source . '<br>
+                        ' . $order->source . '<br>' . ($order->representative ? '<strong>Representative:</strong> ' . e($order->representative->name) . '<br>' : '') . $this->orderWorkInfo($order) . '
                         ' . date("Y-m-d h:i:s A", strtotime($order->created_at)) . '
                     </div>
                 </div>';
@@ -1451,7 +1382,7 @@ class OrderController extends Controller
             $orderStatusBadge = generateOrderStatusBadge($order->order_status_id);
 
             $data[] = '<div class="card-body d-flex flex-wrap gap-2 ">
-                <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+                <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
             </div>';
 
             $data[] = '<strong>Total:</strong> ' . formatPrice($order->total) . '<br>' .
@@ -1543,8 +1474,7 @@ class OrderController extends Controller
         $orderStatuses = OrderStatus::where('status', 1)->get();
         $couriers      = Courier::where('status', 1)->get();
 
-        $holdStatus   = OrderStatus::where('name', 'like', '%Hold%')->first();
-        $holdStatusId = $holdStatus ? $holdStatus->id : -1;
+        $holdStatusId = OrderStatus::HOLD;
 
         return view('backend.modules.order.hold_order', [
             'orderStatuses' => $orderStatuses,
@@ -1566,8 +1496,7 @@ class OrderController extends Controller
         $columnSortOrder = $request->order[0]['dir'];
         $searchValue     = $request->search['value'] ?? '';
 
-        $holdStatus   = OrderStatus::where('name', 'like', '%Hold%')->first();
-        $holdStatusId = $holdStatus ? $holdStatus->id : -1;
+        $holdStatusId = OrderStatus::HOLD;
 
         // Initialize the query
         $query = Order::query()->where('order_status_id', $holdStatusId);
@@ -1618,7 +1547,7 @@ class OrderController extends Controller
             $query->skip($row)->take($rowperpage);
         }
 
-        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product'])
+        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter'])
             ->orderBy($columnName, $columnSortOrder)
             ->get();
 
@@ -1638,7 +1567,7 @@ class OrderController extends Controller
                 '<strong>Alternate Phone:</strong> ' . ($order->shipping->alternate_phone ?? 'NULL') . '<br>' .
                 '<strong>Email:</strong> ' . ($order->shipping->email ?? 'NULL') . '<br>' .
                 '<strong>Address:</strong> ' . ($order->shipping->address ?? 'NULL');
-            $data[]        = $order->shipping->email ?? 'N/A';
+
             $preOrderBadge = '';
             if ($order->order_type == 'pre_order') {
                 $preOrderBadge = '<span class="badge bg-primary mb-1">Pre-Order</span><br>';
@@ -1656,7 +1585,7 @@ class OrderController extends Controller
                     <div class="order-info">
                         ' . $preOrderBadge . '
                         <strong> ' . $order->order_number . '</strong><br>
-                        ' . $order->source . '<br>
+                        ' . $order->source . '<br>' . ($order->representative ? '<strong>Representative:</strong> ' . e($order->representative->name) . '<br>' : '') . $this->orderWorkInfo($order) . '
                         ' . date("Y-m-d h:i:s A", strtotime($order->created_at)) . '
                     </div>
                 </div>';
@@ -1666,7 +1595,7 @@ class OrderController extends Controller
             $orderStatusBadge = generateOrderStatusBadge($order->order_status_id);
 
             $data[] = '<div class="card-body d-flex flex-wrap gap-2 ">
-                <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+                <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
             </div>';
 
             $data[] = '<strong>Total:</strong> ' . formatPrice($order->total) . '<br>' .
@@ -1832,7 +1761,7 @@ class OrderController extends Controller
             $query->skip($row)->take($rowperpage);
         }
 
-        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product'])
+        $records = $query->with(['user', 'creator', 'shipping', 'status', 'paymentMethods', 'orderItems.product', 'representative', 'supportUser', 'packager', 'lastPrinter'])
             ->orderBy($columnName, $columnSortOrder)
             ->get();
 
@@ -1853,7 +1782,6 @@ class OrderController extends Controller
                 '<strong>Email:</strong> ' . ($order->shipping->email ?? 'NULL') . '<br>' .
                 '<strong>Address:</strong> ' . ($order->shipping->address ?? 'NULL');
 
-            $data[]           = $order->shipping->email ?? 'N/A';
             $orderStatusBadge = generateOrderStatusBadge($order->order_status_id);
 
             $preOrderBadge = '';
@@ -1873,11 +1801,11 @@ class OrderController extends Controller
                                 <div class="order-info">
                                     ' . $preOrderBadge . '
                                     <strong> ' . $order->order_number . '</strong><br>
-                                 ' . $order->source . '<br>
+                                 ' . $order->source . '<br>' . ($order->representative ? '<strong>Representative:</strong> ' . e($order->representative->name) . '<br>' : '') . $this->orderWorkInfo($order) . '
                                  ' . date("Y-m-d h:i:s A", strtotime($order->created_at)) . '
                                 </div>
                                 <div class="order-status">
-                                    <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange">' . $orderStatusBadge . '</a>
+                                    <a href="' . route('orders.updateStatus') . '" class="order-status-link orderStatusChange" data-order-id="' . (int) $order->id . '">' . $orderStatusBadge . '</a>
                                 </div>
                             </div>';
 

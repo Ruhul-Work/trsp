@@ -62,24 +62,24 @@
 
                                     </div>
 
-                                @if($order->status_id != 5)
+                                @if((int) $order->order_status_id !== \App\Models\OrderStatus::CANCELLED)
                                     <div class="row mt-3">
                                         <div class="col">
                                             <div class="card card-timeline px-2 py-3 border-none">
                                                 <ul class="bs4-order-tracking">
-                                                    <li class="step @if($order->order_status_id == 1) active @endif">
+                                                    <li class="step @if((int) $order->order_status_id === \App\Models\OrderStatus::PENDING) active @endif">
                                                         <div><i class="ri-timer-line"></i></div>
                                                         <span>Pending</span>
                                                     </li>
-                                                    <li class="step @if(in_array($order->order_status_id, [2, 3])) active @endif">
+                                                    <li class="step @if(in_array((int) $order->order_status_id, [\App\Models\OrderStatus::CONFIRMED, \App\Models\OrderStatus::PACKAGING], true)) active @endif">
                                                         <div><i class="ri-check-line"></i></div>
                                                         <span>Confirm</span>
                                                     </li>
-                                                    <li class="step @if($order->order_status_id == 4) active @endif">
+                                                    <li class="step @if((int) $order->order_status_id === \App\Models\OrderStatus::ON_THE_WAY) active @endif">
                                                         <div><i class="ri-truck-line"></i></div>
                                                         <span>On the way</span>
                                                     </li>
-                                                    <li class="step @if($order->order_status_id == 7) active @endif">
+                                                    <li class="step @if((int) $order->order_status_id === \App\Models\OrderStatus::COMPLETED) active @endif">
                                                         <div><i class="ri-gift-2-line"></i></div>
                                                         <span>Completed</span>
                                                     </li>

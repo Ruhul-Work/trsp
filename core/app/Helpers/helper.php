@@ -115,28 +115,7 @@ if (!function_exists('can_view')) {
         $url = str_replace("www.", "", $url);
         //dd($site_url);
         $currentPath = str_replace($site_url, "", $url);
-        $user_role = Auth::user()->user_role;
-        //super
-        if ($user_role == 1) {
-            return true;
-        }
-
-        ///$role = Role::whereId($user_role)->first();
-        $permission = explode(",", Auth::user()->user_permission);
-
-        foreach ($permission as $single) {
-
-            $slug = Permission::whereId($single)->first();
-            if ($slug) {
-
-                if (in_array($currentPath, explode(",", $slug->slug))) {
-                    return true;
-                }
-            }
-        }
-
-
-        return false;
+        return Auth::check() && Auth::user()->canAccessUri($currentPath);
     }
 }
 
@@ -398,24 +377,10 @@ if (!function_exists('formatPrice')) {
 if (!function_exists('generateOrderStatusBadge')) {
     function generateOrderStatusBadge($orderStatusId)
     {
-        // Define status colors mapping
-        $statusColors = [
-            1 => ['label' => 'Pending', 'class' => 'bg-warning'],
-            2 => ['label' => 'Confirmed', 'class' => 'bg-blue'],
-            3 => ['label' => 'Packing', 'class' => 'bg-teal'],
-            4 => ['label' => 'On the way', 'class' => 'bg-purple'],
-            5 => ['label' => 'Cancelled', 'class' => 'bg-danger'],
-            6 => ['label' => 'Return', 'class' => 'bg-pink'],
-            7 => ['label' => 'Completed', 'class' => 'bg-success'],
-            8 => ['label' => 'Hold', 'class' => 'bg-dark'],
-        ];
-
-        // Check if the status ID exists in the colors mapping
-        if (isset($statusColors[$orderStatusId])) {
-
-            $status = $statusColors[$orderStatusId];
-
-            return '<span class="badge rounded-pill   ' . $status['class'] . '">' . $status['label'] . '</span>';
+        if (isset(\App\Models\OrderStatus::LABELS[$orderStatusId])) {
+            $label = \App\Models\OrderStatus::LABELS[$orderStatusId];
+            $color = \App\Models\OrderStatus::COLORS[$orderStatusId];
+            return '<span class="badge rounded-pill ' . $color . '">' . e($label) . '</span>';
         }
         return '';
     }

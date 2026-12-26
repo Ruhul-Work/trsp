@@ -66,6 +66,7 @@
 
                          <form action="#" method="POST" id="orderPaymentUpdate" enctype="multipart/form-data">
                                             @csrf
+                                            <input type="hidden" name="payment_token" value="{{ $paymentToken }}">
 
                                                 <div class="col-md-12 d-flex">
                                                     <div class="col-md-6 mt-3">
@@ -101,16 +102,20 @@
                                                                 @if($order->transactions && !$order->transactions->isEmpty())
                                                                     @foreach($order->transactions as $transaction)
                                                                         <tr>
-                                                                            <td>{{$transaction->paymentMethod->name}}</td>
+                                                                            <td>{{ $transaction->paymentMethod?->name ?? $transaction->method_name }}</td>
                                                                             <td>{{ \Carbon\Carbon::parse($transaction->created_at)->format('Y/m/d h:i A') }}</td>
 
                                                                             <td>{{formatPrice($transaction->amount) }}</td>
-                                                                            <td>{{$transaction->user->name }}</td>
+                                                                            <td>{{ $transaction->user?->name ?? '—' }}</td>
                                                                             <td class="action-table-data">
                                                                                 <div class="edit-delete-action">
+                                                                                    @if(empty($transaction->payment_id))
                                                                                     <a class="confirm-text p-2 transaction-delete-btn" href="{{ route('orders.transactions.destroy', encrypt($transaction->id)) }}">
                                                                                         <i data-feather="trash-2" class="feather-trash-2"></i>
                                                                                     </a>
+                                                                                    @else
+                                                                                        <span class="badge bg-secondary">Gateway payment</span>
+                                                                                    @endif
                                                                                 </div>
                                                                             </td>
 
@@ -190,6 +195,7 @@
                 </div>
 
                 <form id="orderPaymentMethod" action=" " method="POST">
+                    <input type="hidden" name="order_payment_token" value="{{ $paymentToken }}">
                     @csrf
                     <div class="modal-body">
 
@@ -243,7 +249,7 @@
 
                     type: 'POST',
                     url: '{{ route('pos.method.remove') }}',
-                    data: { index: index},
+                    data: { index: index, order_payment_token: @json($paymentToken) },
                     success: function(response) {
                         Swal.fire({
                             icon: 'success',

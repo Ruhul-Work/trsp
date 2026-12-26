@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Mail\OrderPlaced;
 use App\Models\Order;
+use App\Models\OrderStatus;
 use Illuminate\Support\Facades\Session;
 use App\Models\OrderTransaction;
 use App\Models\User;
@@ -250,7 +251,7 @@ class BkashController extends Controller
                 if (! $alreadyRecorded) {
                     // Payment, payment status and stock are saved together; any failure rolls all of them back.
                     DB::transaction(function () use ($order, $res_array) {
-                        $order->order_status_id = 1; // pending: the order leaves Hold now that it is paid
+                        $order->order_status_id = OrderStatus::PENDING; // pending: the order leaves Hold now that it is paid
                         $order->save();
 
                         $payment = new OrderTransaction();
@@ -327,11 +328,11 @@ class BkashController extends Controller
         DB::transaction(function () use ($orderId) {
             $order = Order::lockForUpdate()->find($orderId);
 
-            if (! $order || (int) $order->order_status_id !== 8 || $order->transactions()->sum('amount') > 0) {
+            if (! $order || (int) $order->order_status_id !== OrderStatus::HOLD || $order->transactions()->sum('amount') > 0) {
                 return;
             }
 
-            $order->order_status_id = 5; // cancelled
+            $order->order_status_id = OrderStatus::CANCELLED; // cancelled
             $order->save();
             $order->logAction('bKash payment failed or cancelled; order cancelled');
         });

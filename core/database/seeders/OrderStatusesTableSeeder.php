@@ -2,38 +2,18 @@
 
 namespace Database\Seeders;
 
+use App\Services\OrderStatusAlignmentService;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Facades\DB;
+use RuntimeException;
 
 class OrderStatusesTableSeeder extends Seeder
 {
-    /**
-     * Seed the canonical order statuses used by the existing order workflow.
-     */
     public function run(): void
     {
-        $statuses = [
-            1 => 'Pending',
-            2 => 'Confirmed',
-            3 => 'Packing',
-            4 => 'On the way',
-            5 => 'Cancelled',
-            6 => 'Return',
-            7 => 'Completed',
-            8 => 'Hold',
-        ];
-
-        foreach ($statuses as $id => $name) {
-            DB::table('order_statuses')->updateOrInsert(
-                ['id' => $id],
-                [
-                    'name'       => $name,
-                    'status'     => 1,
-                    'created_by' => null,
-                    'updated_at' => now(),
-                    'created_at' => now(),
-                ]
-            );
+        $alignment = app(OrderStatusAlignmentService::class);
+        if ($alignment->inspect() === 'legacy') {
+            throw new RuntimeException('Run the 2026_12_24 order status migration before seeding existing orders.');
         }
+        $alignment->align(false);
     }
 }

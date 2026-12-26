@@ -1,6 +1,33 @@
 # TRSP Roadmap
 
-## Current handoff after Author and Publisher
+## Order reconciliation / ready work - 2026-12-26
+
+Support, packaging/urgent/print and list layout are implemented; compare against the latest [coverage table](TRSP_MODULE_REQUIREMENTS.md#current-order-logic-reconciliation---2026-12-26), not historical gap rows. Suggested remaining order: Order date/reset/search and summary/action/output corrections; lifecycle/edit/Hold/paid-archive policy with POS regression; original-order-linked returns/refunds; separate feedback/customer-care; optional intake/gift carryover decisions. Staff/concurrency QA remains. No separate Packed step; providers/reports/frontend/API remain later. No task automatically assigned. Notify the user before any browser automation.
+
+## Current implementation checkpoint - 2026-12-26
+
+Role inheritance plus additive user extras and the first Order support/confirmation slice are implemented; migration is applied locally. All Orders has call-stage shortcuts, staff filters and bulk assignment; details have owner/status/reason/note/history controls. Existing stage/payment/ledger foundations are reused. Two new action permissions must be configured for the chosen staff through role common permissions or user extras; they were not automatically granted.
+
+Both PHP runtimes passed 120 tests / 839 assertions. MySQL rollback, page/script and read-only browser controls/layout checks passed; see WORK_LOG for evidence and remaining QA.
+
+2026-12-26: packaging/urgent/print/stage-permission slice implemented and applied locally (see MODULE_REQUIREMENTS, Order section); permission grants and browser QA remain. Next suggested work: returns/refunds and feedback calls remain separately scoped; providers/reports/frontend/API stay deferred. Non-super staff and real concurrency/full POS QA remain. No next worker is assigned. The dated checkpoints below are historical.
+
+## Current Representative/Order checkpoint — 2026-12-24
+
+The follow-up Call Confirmation/Staff Assignment comparison is complete (comparison only). Read [verified behavior/gaps](TRSP_MODULE_REQUIREMENTS.md#call-confirmation-and-staff-assignment-comparison--2026-12-24) before implementation. Proposed next slice: shared stage queues, support ownership and reason/history controls. On 2026-12-26 the user confirmed that existing administrator-configured permissions determine staff access; do not invent own-only restrictions. Live old screens and read-only DB inspection confirmed role capabilities. Account for current per-user permission copies versus old live role lookup when implementing capabilities. The feedback-call lane is separate; old status-driven assignee overwrite is not recommended. No runtime implementation or grant change is claimed.
+
+Representative CRUD/order attribution is implemented and scoped migration 2026_12_24_140000 is applied locally. Current-style CRUD, optional manual selectors, historical/inactive guards, list/detail/filter/invoice propagation and four staff permission options are ready. Existing orders remain unassigned and user grants are unchanged. Both PHP versions passed 109 tests / 775 assertions; local MySQL rollback and seven page/35 inline-script checks passed. See [section 9](TRSP_MODULE_REQUIREMENTS.md#9-representative-module).
+
+Ready next, with scope/worker chosen by the user:
+
+1. Browser/staff-role QA: Representative list/create/edit/status/delete, assign/clear/preserve on manual create/edit, Orders shortcut/filter/reset and selected/filtered invoices. Grant master permissions through the existing user-permission screen when choosing staff access; order selection uses existing order permissions.
+2. Verify full order/stock/payment regressions, real concurrent assignment/delete, POS payment-list reconciliation/replay and concurrent browser/provider cases. Earlier manual Transactions replay protection does not cover every caller.
+3. Agree allowed transitions/edits, staff responsibilities, operational vs payment Hold, Return/refund and paid-order archive policy before implementing call/assignment/packaging/priority flows and visible history.
+4. Discuss remaining module-by-module reference matching and order-linked returns after the agreed policy checkpoint.
+
+Representative/item-wise and additional reports remain later. Provider integrations, frontend redesign and mobile API stay deferred; external POS stock sync is not confirmed scope.
+
+## Earlier handoff after Author and Publisher
 
 Implementation and automated/local MySQL verification are complete: both PHP runtimes passed 75 tests / 544 assertions. Current behavior/comparison details live in MODULE_REQUIREMENTS; dated evidence lives in WORK_LOG.
 

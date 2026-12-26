@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Order;
+use App\Models\OrderStatus;
 use App\Services\SmsService;
 use Illuminate\Http\Request;
 
@@ -23,7 +24,7 @@ class SmsController extends Controller
         $query = Order::where('sms_status', 0)
             ->whereNull('deleted_at')
             ->where('payment_status', 'paid')
-            ->where('order_status_id', '!=', 8)
+            ->where('order_status_id', '!=', OrderStatus::HOLD)
             ->whereHas('transactions', function ($q) {
                 $q->where('method_id', 2);
             });

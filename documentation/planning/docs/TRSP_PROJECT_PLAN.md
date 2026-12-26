@@ -2,9 +2,21 @@
 
 ## Current checkpoint
 
-Book Management, Category/Subcategory/Child Category and Author/Publisher corrections are implemented. All master-list Books shortcuts reuse the current Product List. PHP 8.3.28 / 8.4.15 each passed 75 tests / 544 assertions, with local MySQL rollback/render verification. Browser, staff-role, public navigation and populated-order QA remain open.
+2026-12-26 reconciliation after UI/packaging work: see [current Order logic coverage and gaps](TRSP_MODULE_REQUIREMENTS.md#current-order-logic-reconciliation---2026-12-26). Status/support/role extras, packager/urgent/print and table corrections are implemented. Ready next: scoped date/filter/detail/data-output corrections, then lifecycle/paid-edit/Hold review, order-linked Return/refund and separate feedback work. Packed sub-state remains intentionally omitted. This checkpoint supersedes older "next packaging comparison" text below; no new implementation or worker is assigned. The user must be notified before browser automation; this comparison used files only.
 
-The next ready work is the QA checklist in ROADMAP. The user decides the next module, the worker and whether work is split; no task is allocated automatically. Best Selling/additional reports, gateway/courier, frontend redesign and the mobile API remain deferred.
+Validation for the current support slice: PHP 8.3.28 and 8.4.15 each passed 120 tests / 839 assertions; local MySQL rollback, seven populated page renders, 35 script syntax checks and read-only browser controls/layout checks passed. Configure the new action permissions for the intended staff, then verify actual non-super and concurrent browser flows.
+
+2026-12-26 implementation: role common permissions now inherit live with additive user extras. The first Order support slice is implemented: assign/reassign/clear, shared confirmation/reason controls, optional estimated date, staff filters and visible audit/notes. Scoped migration is applied locally; historical records and payment/stock values are preserved. See [implemented behavior](TRSP_MODULE_REQUIREMENTS.md#role-inheritance-and-first-order-support-slice-implemented---2026-12-26). Next comparison: packaging/priority, print/stage permissions, then separately scoped returns/feedback. The older comparison notes below are historical; no future worker is automatically assigned.
+
+2026-12-26 clarification: staff access is controlled by administrator-configured role/permissions; no separate own-only policy is required. Live old role screens and its configured local database were inspected read-only. Current permissions are copied role templates plus per-user grants, unlike old live role lookup; role edits do not automatically synchronize existing staff. See the comparison below for this implementation consideration. No code, schema or grants changed.
+
+2026-12-24 comparison checkpoint: Call Confirmation/Staff Assignment matching is complete; see [behavior and proposed slice](TRSP_MODULE_REQUIREMENTS.md#call-confirmation-and-staff-assignment-comparison--2026-12-24). Initial confirmation and support ownership differ from later feedback calls. Existing status/audit/stock/payment foundations are reusable; ownership, reasons, timeline and action/visibility policy need agreed adaptation. This comparison changed no application/schema/data/grants and ran no new tests. The user chooses implementation scope/worker.
+
+2026-12-24: Representative CRUD and optional manual-order attribution are implemented after reference comparison. Active/inactive selection, safe history-preserving deletion, six worklist/detail display, All Orders attribution filters/shortcuts and invoice-filter propagation use current project patterns. The scoped migration adds the master/order FK and four permission catalogue options; all 34 previous orders and existing user grants remain unchanged. See [Representative requirements](TRSP_MODULE_REQUIREMENTS.md#9-representative-module).
+
+PHP 8.3.28 and 8.4.15 each passed 109 tests / 775 assertions, including earlier catalog/status/Order correctness work. Local MySQL rollback checks, seven page renders and 35 inline-script checks passed. Browser/staff-role/full POS and actual concurrency/provider QA remain open. Staff Representative management access can now be assigned through the existing user-permission screen.
+
+Next: review the Representative flow in the panel and agree the next Order operational policies/work sequence. No next task/worker is automatically assigned. Representative/item-wise reports, additional reports, provider work, frontend redesign and mobile API remain later; area/commission/targets are undecided.
 
 ## Main documentation
 
@@ -83,7 +95,7 @@ The project is not starting from zero. Some ecommerce/admin modules already exis
 | 6 | Blog Management | Draft | Exists partially | Content/news/article management |
 | 7 | Order Spam Management | In Progress | Phase 1 user-reviewed | Website COD quarantine/review/conversion; post-upgrade QA and later enhancements remain |
 | 8 | POS System | In Progress | Add Sale automatic shipping user-confirmed | Manual override/order-save QA pending; existing order-edit behavior remains legacy |
-| 9 | Representative Module | Draft | Not confirmed | Representative workflow to be defined |
+| 9 | Representative Module | Implemented; QA pending | CRUD, nullable manual-order attribution, list/detail/filter/invoice parity and permission catalogue | Browser/staff-role QA; reports/commission/area later |
 | 10 | Specimen Module | Draft | Not confirmed | Specimen workflow to be defined |
 | 11 | Daily Quiz Module | Draft | Not confirmed | Daily quiz feature with quiz categories |
 | 12 | Information Collection / Data Bank Module | Draft | Not confirmed | Dynamic student information form with show/hide fields |

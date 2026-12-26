@@ -2,7 +2,7 @@
     <div class="content">
         <div class="modal-header border-0 custom-modal-header">
             <div class="page-title">
-                <h4>Update Role ({{$user->role->name}})</h4>
+                <h4>Extra Permissions ({{$user->role->name}})</h4>
             </div>
             <button type="button" class="close" data-bs-dismiss="modal" aria-label="Close">
                 <span aria-hidden="true">&times;</span>
@@ -12,6 +12,7 @@
             <div class="modal-body custom-modal-body">
 
                 @csrf
+                <p class="text-muted">Role permissions apply automatically. Select additional user permissions below. Selected extras remain even if the role changes.</p>
 
                 <div class="modal-content" style="max-height: 50vh;overflow-y:scroll;border:none;overflow-x: hidden;">
                     <div class="row justify-content-center">
@@ -32,7 +33,8 @@
 
                                         @php
                                             $old = [];
-                                            $oldPermissions = $user->user_permission;
+                                            $oldPermissions = implode(',', $user->extraPermissionIds());
+                                            $inherited = $user->rolePermissionIds();
 
                                             if (!empty($oldPermissions)) {
                                                 $old = explode(',', $oldPermissions);
@@ -64,6 +66,9 @@
                                                     @foreach ($modulePermissions as $permission)
                                                         <label class="checkboxs mx-2">
                                                             {{ $permission->name }}
+                                                            @if (in_array((int) $permission->id, $inherited, true))
+                                                                <small class="text-info">(from role)</small>
+                                                            @endif
                                                             <input type="checkbox" class="custom-check"
                                                                 name="permissions[]" value="{{ $permission->id }}"
                                                                 @if (in_array($permission->id, $old)) checked @endif>

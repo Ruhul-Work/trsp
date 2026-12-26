@@ -64,6 +64,7 @@ Route::group(['prefix' => 'editions'], function () {
 - Route names are `<module>.<action>`. Always use `route('name')` in PHP and Blade; never hardcode a URL.
 - Admin routes sit inside the `backend` group with the `auth`, `admin` and `HasAccess` middleware.
 - **Permissions:** `HasAccess` lets a non-super-admin open a route only if its URI is listed in `permissions.slug`. A new route works only for super admins until it is added to a permission. When adding routes, say so and agree with the user how permissions are added.
+- Staff authorization uses live role common permissions plus additive `users.extra_permissions`, resolved by `User::effectivePermissionIds()` / `canAccessUri()`. `can_view()` uses the same resolver. Do not authorize from the legacy `user_permission` snapshot or overwrite extras when changing a user's role. A role grant removal must not leave its copied grant active unless it is explicitly saved as a user extra.
 - Before adding a route name, check that it is not already used (`php artisan route:list --name=...`).
 
 ## 4. Controllers
@@ -199,7 +200,7 @@ Rules:
 - New models follow `Edition.php`: `SoftDeletes`, an explicit `$fillable` list, and a `boot()` that fills `created_by`, `updated_by` and `deleted_by` with `Auth::id()`.
 - Name relations after the related model (`products()`, `orderItems()`, `shipping()`). Check that a relation exists before using it.
 - Use soft delete for business records. Restore stock when an order is deleted or cancelled, as the existing order flow does.
-- Do not hardcode a value the data can decide. For example, POS decides which countries use divisions from the `cities` table instead of a fixed country ID. Fixed IDs that are part of the business rules (order statuses 1-8, payment methods, order sources) must match the lists in the planning documents.
+- Do not hardcode a value the data can decide. For example, POS decides which countries use divisions from the `cities` table instead of a fixed country ID. Fixed IDs that are part of the business rules (order statuses 0-8, payment methods, order sources) must match the lists in the planning documents.
 - Secrets (payment gateway, courier, SMS and mail keys) go in `.env`, are read in a `config/*.php` file with `env()`, and are used in code with `config()`, like `config('services.bkash.app_key')`. Never hard-code them, never commit `.env`, and add each new key to `.env.example` with an empty value.
 
 ## 10. Database Changes
